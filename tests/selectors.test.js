@@ -146,9 +146,12 @@ describe("describeDom: DOM teşhis aracı", () => {
   test("her aday seçici için eşleşme sayısı verir", () => {
     const report = describeDom(loadPanel());
 
+    // Aralık 2026 yapısı: message-in/out sınıfları yok, conv-msg- var.
+    assert.equal(report.counts.messageElement['div[data-testid^="conv-msg-"]'], 6);
     assert.equal(
       report.counts.messageElement["div.message-in[data-id], div.message-out[data-id]"],
-      3
+      0,
+      "eski sınıflar artık bulunmuyor"
     );
     assert.equal(report.counts.chatPanel["#main"], 1);
   });
@@ -198,8 +201,10 @@ describe("describeDom: satır parmak izleri", () => {
   test("her satır için bir parmak izi üretir", () => {
     const report = describeDom(loadPanel());
 
-    assert.equal(report.rowCount, 3);
-    assert.equal(report.rows.length, 3);
+    // Altı satır, biri sanallaştırılmış → beşi raporlanıyor.
+    assert.equal(report.rowCount, 6);
+    assert.equal(report.renderedRowCount, 5);
+    assert.equal(report.rows.length, 5);
   });
 
   test("parmak izinde metnin ve zaman damgasının varlığı bildirilir", () => {
@@ -234,43 +239,6 @@ describe("describeDom: satır parmak izleri", () => {
 
     assert.equal(report.rowCount, 0);
     assert.deepEqual(report.rows, []);
-  });
-});
-
-describe("describeDom: yön ipucu ölçümü", () => {
-  // Hipotez: data-pre-plain-text'te "]" sonrasında gönderen adı varsa mesaj
-  // GELEN, yoksa GİDEN. Doğruysa her mesajda çalışan bir yön işareti olur
-  // (tail-in yalnızca mesaj grubunun ilkinde bulunuyor).
-  //
-  // Ölçüm boolean: gönderen adının kendisi hiçbir zaman okunmuyor.
-
-  test("gelen mesajda ad var olarak işaretlenir", () => {
-    const report = describeDom(loadPanel());
-
-    // Fixture'da gelen mesaj: "[14:00, 1.12.2026] Ahmet: "
-    assert.equal(report.rows[0].prePlainHasName, true);
-  });
-
-  test("giden mesajda ad yok olarak işaretlenir", () => {
-    const report = describeDom(loadPanel());
-
-    // Fixture'da giden mesaj: "[14:01, 1.12.2026] "
-    assert.equal(report.rows[1].prePlainHasName, false);
-  });
-
-  test("zaman damgası hiç yoksa null döner", () => {
-    const dom = new JSDOM(
-      `<div id="main"><div role="row"><div data-id="X"></div></div></div>`
-    ).window.document;
-
-    assert.equal(describeDom(dom).rows[0].prePlainHasName, null);
-  });
-
-  test("ölçüm gönderen adını sızdırmaz", () => {
-    const report = describeDom(loadPanel());
-
-    assert.equal(typeof report.rows[0].prePlainHasName, "boolean");
-    assert.ok(!JSON.stringify(report.rows).includes("Ahmet"));
   });
 });
 

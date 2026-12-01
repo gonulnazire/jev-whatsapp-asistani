@@ -20,6 +20,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { JSDOM } from "jsdom";
 
+import { findMessageList } from "../src/content/selectors.js";
+
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 /** @type {{ start: Function, stop: Function }} */
@@ -53,32 +55,94 @@ function sendToContentScript(message) {
  * taklit ediyor. innerHTML yerine düğüm düğüm kuruyoruz ki gerçek DOM
  * davranışına yakın olsun.
  */
-function appendMessage({ id, text, direction = "in" }) {
-  const list = document.querySelector('#main div[role="application"]');
+/**
+ * WhatsApp'ın zaman damgası biçimini üretir.
+ *
+ * Sabit bir tarih yerine gerçek zamana bağlı: canlı mesajlar her zaman
+ * "az önce" gönderilmiş olur ve testler günün saatine göre değişmez.
+ */
+function timestampFor(ageMs) {
+  const moment = new Date(Date.now() - ageMs);
+  const pad = (value) => String(value).padStart(2, "0");
+
+  return (
+    `[${pad(moment.getHours())}:${pad(moment.getMinutes())}, ` +
+    `${moment.getDate()}.${moment.getMonth() + 1}.${moment.getFullYear()}] Ahmet: `
+  );
+}
+
+function appendMessage({ id, text, direction = "in", ageMs = 0 }, container) {
+  const list = container ?? findMessageList();
 
   const row = document.createElement("div");
   row.setAttribute("role", "row");
 
+  // Kimlik artık düz: sohbet kimliği ve telefon numarası taşımıyor.
   const bubble = document.createElement("div");
-  bubble.className = direction === "in" ? "message-in" : "message-out";
-  bubble.setAttribute("data-id", `${direction === "in" ? "false" : "true"}_905551112233@c.us_${id}`);
+  bubble.setAttribute("data-id", id);
+  bubble.setAttribute("data-testid", `conv-msg-${id}`);
+
+  const rendered = document.createElement("div");
+  rendered.setAttribute("data-virtualized", "false");
+
+  const msgContainer = document.createElement("div");
+  msgContainer.setAttribute("data-testid", "msg-container");
+
+  // Kuyruk: yön zincirinin birinci halkası.
+  const tail = document.createElement("span");
+  tail.setAttribute("data-icon", direction === "in" ? "tail-in" : "tail-out");
+  tail.setAttribute("data-testid", direction === "in" ? "tail-in" : "tail-out");
 
   const copyable = document.createElement("div");
   copyable.className = "copyable-text";
-  copyable.setAttribute("data-pre-plain-text", "[18:00, 1.12.2026] Ahmet: ");
+  // Gönderen adı bilerek burada: gizlilik testleri bunun sızmadığını arıyor.
+  copyable.setAttribute("data-pre-plain-text", timestampFor(ageMs));
 
   const outer = document.createElement("span");
+  outer.setAttribute("data-testid", "selectable-text");
   outer.className = "selectable-text";
   const inner = document.createElement("span");
   inner.textContent = text;
 
+  const meta = document.createElement("div");
+  meta.setAttribute("data-testid", "msg-meta");
+  if (direction === "out") {
+    // Teslim durumu etiketi yalnızca giden mesajlarda bulunur.
+    const status = document.createElement("span");
+    status.setAttribute("aria-label", " Okundu ");
+    meta.append(status);
+  }
+
   outer.append(inner);
   copyable.append(outer);
-  bubble.append(copyable);
+  msgContainer.append(tail, copyable, meta);
+  rendered.append(msgContainer);
+  bubble.append(rendered);
   row.append(bubble);
   list.append(row);
 
   return bubble;
+}
+
+/**
+ * Sohbet değişimini taklit eder: WhatsApp panelin içeriğini baştan oluşturuyor.
+ *
+ * Mesaj listesini değil onu saran kapsayıcıyı değiştiriyoruz; böylece
+ * findMessageList hangi adaya düşerse düşsün yeni bir düğüm buluyor ve
+ * observer gerçekten yeniden bağlanıyor.
+ *
+ * @returns {Element} Yeni mesaj listesi
+ */
+function simulateChatSwitch() {
+  const area = document.querySelector("#main .copyable-area");
+
+  const freshArea = document.createElement("div");
+  freshArea.className = "copyable-area";
+  const freshList = document.createElement("div");
+  freshArea.append(freshList);
+
+  area.replaceWith(freshArea);
+  return freshList;
 }
 
 /** Hapın şu anki etiketini okur; görünmüyorsa null. */
@@ -235,11 +299,11 @@ describe("boru hattı: sohbet değişimi", () => {
     // Bu iki satır arasında await YOK ve olmamalı: JavaScript tek iş parçacıklı
     // olduğu için bekçi (setInterval) araya giremez. Araya girebilseydi boş
     // panele bağlanıp OTHER0001'i "canlı" sayardı.
-    const oldList = document.querySelector('#main div[role="application"]');
-    const newList = document.createElement("div");
-    newList.setAttribute("role", "application");
-    oldList.replaceWith(newList);
-    appendMessage({ id: "OTHER0001", text: "Yarın saat 19:00'da buluşalım mı?" });
+    const newList = simulateChatSwitch();
+    appendMessage(
+      { id: "OTHER0001", text: "Yarın saat 19:00'da buluşalım mı?" },
+      newList
+    );
 
     window.jevTest.hide();
 
@@ -276,10 +340,7 @@ describe("boru hattı: sohbet değişimi", () => {
     assert.notEqual(pillLabel(), null, "önce hap görünmeliydi");
 
     // Sonra sohbeti değiştir.
-    const list = document.querySelector('#main div[role="application"]');
-    const nextList = document.createElement("div");
-    nextList.setAttribute("role", "application");
-    list.replaceWith(nextList);
+    simulateChatSwitch();
 
     await new Promise((resolve) => setTimeout(resolve, 1300));
 
@@ -565,5 +626,65 @@ describe("boru hattı: ön filtre gizlilik kapısı", () => {
     assert.ok(!serialized.includes("Ahmet"), `gönderen adı sızdı: ${serialized}`);
     assert.ok(!serialized.includes("PF0004"), `mesaj kimliği sızdı: ${serialized}`);
     assert.ok(!serialized.includes("905551112233"), `numara sızdı: ${serialized}`);
+  });
+});
+
+describe("boru hattı: eski mesajlar", () => {
+  // Sanallaştırma ve yukarı kaydırma yüzünden eski mesajlar DOM'a sonradan
+  // ekleniyor ve observer'a "yeni geldi" gibi görünüyor. Zaman damgası bunu
+  // ayırt etmenin güvenilir yolu.
+
+  test("az önce gelen mesaj hapı tetikler", async () => {
+    window.jevTest.hide();
+
+    appendMessage({ id: "AGE0001", text: "Yarın saat 19:00'da buluşalım mı?" });
+    await tick();
+
+    assert.equal(pillLabel(), "Takvime Ekle (Yarın 19:00)");
+  });
+
+  test("yarım saat önce gönderilmiş mesaj hap tetiklemez", async () => {
+    window.jevTest.hide();
+
+    appendMessage({
+      id: "AGE0002",
+      text: "Yarın saat 19:00'da buluşalım mı?",
+      ageMs: 30 * 60 * 1000,
+    });
+    await tick();
+
+    assert.equal(pillLabel(), null, "eski mesaj hap tetiklememeli");
+  });
+
+  test("eski mesaj service worker'a da gönderilmez", async () => {
+    sentToServiceWorker.length = 0;
+
+    appendMessage({
+      id: "AGE0003",
+      text: "Yarın saat 19:00'da buluşalım mı?",
+      ageMs: 2 * 60 * 60 * 1000,
+    });
+    await tick();
+
+    assert.deepEqual(
+      sentToServiceWorker.filter((m) => m.type === "CLASSIFY"),
+      [],
+      "eski mesaj cihazdan çıktı"
+    );
+  });
+
+  test("birkaç dakikalık mesaj hâlâ tetikler", async () => {
+    // Sınır fazla dar olmamalı: kullanıcı başka sekmedeyken gelen mesaj
+    // birkaç dakika gecikmeyle işlenebilir.
+    window.jevTest.hide();
+
+    appendMessage({
+      id: "AGE0004",
+      text: "Yarın saat 19:00'da buluşalım mı?",
+      ageMs: 2 * 60 * 1000,
+    });
+    await tick();
+
+    assert.notEqual(pillLabel(), null);
   });
 });

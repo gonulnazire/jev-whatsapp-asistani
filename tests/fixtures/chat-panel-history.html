@@ -1,33 +1,101 @@
-<!-- Açık bir sohbet panelinin sadeleştirilmiş hali: üç ESKİ mesaj.
-     Observer bağlandığında bunların hiçbiri sınıflandırılmamalı
-     (CLAUDE.md veri akışı madde 2: sayfa ilk yüklendiğinde geçmiş
-     mesajlar işlenmez, yalnızca canlı gelenler işlenir). -->
+<!-- Açık bir sohbet panelinin sadeleştirilmiş hali (Aralık 2026 yapısı).
+     Altı satır, bilerek karışık:
+       1. sanallaştırılmış boş kabuk (ekranda görünmeyen eski mesaj)
+       2. gelen, kuyruklu          (tail-in)
+       3. gelen, KUYRUKSUZ         → yönünü bir öncekinden miras alır
+       4. giden, kuyruklu          (tail-out + teslim durumu etiketi)
+       5. giden, KUYRUKSUZ         → yönünü bir öncekinden miras alır
+       6. gelen, kuyruklu, buluşma mesajı
+
+     Observer bağlandığında bunların HİÇBİRİ sınıflandırılmamalı
+     (CLAUDE.md veri akışı madde 2: geçmiş mesajlar işlenmez). -->
 <div id="main">
   <div class="copyable-area">
-    <div role="application" class="_ak9z">
-      <div role="row">
-        <div class="message-in" data-id="false_905551112233@c.us_OLD1111">
-          <div class="copyable-text" data-pre-plain-text="[14:00, 1.12.2026] Ahmet: ">
-            <span class="selectable-text copyable-text" dir="ltr"><span>Merhaba</span></span>
+    <div class="x10l6tqk xh8yej3">
+      <div class="x3psx0u xwib8y2">
+        <div tabindex="-1" class="" role="row">
+          <div tabindex="-1" data-id="ACVIRTUAL0001" data-testid="conv-msg-ACVIRTUAL0001">
+            <div class="x78zum5" data-virtualized="true"></div>
           </div>
         </div>
-      </div>
-      <div role="row">
-        <div class="message-out" data-id="true_905551112233@c.us_OLD2222">
-          <div class="copyable-text" data-pre-plain-text="[14:01, 1.12.2026] ">
-            <span class="selectable-text copyable-text" dir="ltr"><span>Merhaba, nasılsın?</span></span>
+
+        <div tabindex="-1" class="" role="row">
+          <div tabindex="-1" data-id="AC0001IN" data-testid="conv-msg-AC0001IN">
+            <div class="x78zum5" data-virtualized="false">
+              <div data-testid="msg-container">
+                <span data-testid="tail-in" aria-hidden="true" data-icon="tail-in"></span>
+                <div class="copyable-text" data-pre-plain-text="[14:00, 1.12.2026] Ahmet: ">
+                  <span data-testid="selectable-text" class="selectable-text" dir="ltr"><span>Merhaba</span></span>
+                </div>
+                <div data-testid="msg-meta"><span>14:00</span></div>
+              </div>
+            </div>
           </div>
         </div>
-      </div>
-      <div role="row">
-        <div class="message-in" data-id="false_905551112233@c.us_OLD3333">
-          <div class="copyable-text" data-pre-plain-text="[14:02, 1.12.2026] Ahmet: ">
-            <span class="selectable-text copyable-text" dir="ltr"><span>Yarın saat 19:00'da buluşalım mı?</span></span>
+
+        <div tabindex="-1" class="" role="row">
+          <div tabindex="-1" data-id="AC0002IN" data-testid="conv-msg-AC0002IN">
+            <div class="x78zum5" data-virtualized="false">
+              <div data-testid="msg-container">
+                <div class="copyable-text" data-pre-plain-text="[14:00, 1.12.2026] Ahmet: ">
+                  <span data-testid="selectable-text" class="selectable-text" dir="ltr"><span>Nasılsın?</span></span>
+                </div>
+                <div data-testid="msg-meta"><span>14:00</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div tabindex="-1" class="" role="row">
+          <div tabindex="-1" data-id="AC0003OUT" data-testid="conv-msg-AC0003OUT">
+            <div class="x78zum5" data-virtualized="false">
+              <div data-testid="msg-container">
+                <span data-testid="tail-out" aria-hidden="true" data-icon="tail-out"></span>
+                <div class="copyable-text" data-pre-plain-text="[14:01, 1.12.2026] Siz: ">
+                  <span data-testid="selectable-text" class="selectable-text" dir="ltr"><span>İyiyim</span></span>
+                </div>
+                <div data-testid="msg-meta">
+                  <span>14:01</span>
+                  <span aria-label=" Okundu "></span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div tabindex="-1" class="" role="row">
+          <div tabindex="-1" data-id="AC0004OUT" data-testid="conv-msg-AC0004OUT">
+            <div class="x78zum5" data-virtualized="false">
+              <div data-testid="msg-container">
+                <div class="copyable-text" data-pre-plain-text="[14:01, 1.12.2026] Siz: ">
+                  <span data-testid="selectable-text" class="selectable-text" dir="ltr"><span>Sen nasılsın?</span></span>
+                </div>
+                <div data-testid="msg-meta">
+                  <span>14:01</span>
+                  <span aria-label=" Teslim edildi "></span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div tabindex="-1" class="" role="row">
+          <div tabindex="-1" data-id="AC0005IN" data-testid="conv-msg-AC0005IN">
+            <div class="x78zum5" data-virtualized="false">
+              <div data-testid="msg-container">
+                <span data-testid="tail-in" aria-hidden="true" data-icon="tail-in"></span>
+                <div class="copyable-text" data-pre-plain-text="[14:02, 1.12.2026] Ahmet: ">
+                  <span data-testid="selectable-text" class="selectable-text" dir="ltr"><span>Yarın saat 19:00'da buluşalım mı?</span></span>
+                </div>
+                <div data-testid="msg-meta"><span>14:02</span></div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
     </div>
   </div>
+
   <footer>
     <div contenteditable="true" role="textbox" aria-label="Bir mesaj yazın"></div>
   </footer>

@@ -17,9 +17,21 @@ import {
   SELECTORS,
   ATTRS,
   MESSAGE_DIRECTION_CLASSES,
+  MESSAGE_TAIL,
+  VIRTUALIZED_SELECTOR,
+  STATUS_LABEL_PATTERN,
   queryFirst,
   queryAllFirst,
+  sideFromRects,
 } from "./selectors.js";
+
+/**
+ * Yön mirası alınırken en fazla kaç satır geriye bakılacağı.
+ *
+ * Ardışık mesaj grupları pratikte kısa; 30 satır fazlasıyla yeterli ve uzun
+ * sohbetlerde gereksiz gezinmeyi engelliyor.
+ */
+const MAX_INHERIT_LOOKBACK = 30;
 
 // Node.nodeType sabitleri.
 // Neden sayı: tarayıcıda global "Node" var ama Node.js'te yok. Testlerin
@@ -65,11 +77,20 @@ export function parseDirection(dataId) {
 export function parseMessageId(dataId) {
   if (typeof dataId !== "string") return null;
 
-  const segments = dataId.split("_");
-  if (segments.length < 3) return null;
+  const trimmed = dataId.trim();
+  if (trimmed.length === 0) return null;
 
-  const id = segments[2];
-  return id.length > 0 ? id : null;
+  // Eski biçim: önek varsa alt çizgiyle ayrılmış parçalardan 3.'sü kimlik.
+  if (trimmed.startsWith("true_") || trimmed.startsWith("false_")) {
+    const segments = trimmed.split("_");
+    if (segments.length < 3) return null;
+
+    return segments[2].length > 0 ? segments[2] : null;
+  }
+
+  // Yeni biçim (Aralık 2026): düz kimlik. Sohbet kimliği ve telefon numarası
+  // artık burada hiç bulunmuyor, yani ayıklanacak bir şey yok.
+  return trimmed;
 }
 
 // --- Zaman damgası ayrıştırma -------------------------------------------
@@ -199,13 +220,157 @@ function extractText(node) {
   return parts.join("").replace(/\s+/g, " ").trim();
 }
 
-/** data-id okunamadığında yön için yedek: sınıf adına bakar. */
+// --- Yön tespiti ---------------------------------------------------------
+//
+// Aralık 2026'da WhatsApp hem data-id önekini hem message-in/message-out
+// sınıflarını kaldırdı ve sınıf adlarını karartmaya başladı. Geriye tek bir
+// güvenilir işaret kalmadığı için ZİNCİR kuruyoruz: dilden ve düzenden en
+// bağımsız işaret önce, en kırılganı sonra.
+//
+// Zincirin hiçbir halkası tutmazsa null dönüyoruz ve mesaj İŞLENMİYOR.
+// "Gelen varsaymak" seçeneği bilerek yok: yanlış tarafa düşmek, kullanıcının
+// kendi mesajına hap göstermek demek (CLAUDE.md değişmez kural 2).
+
+/** 1. ve 2. halka: eski biçimler. Bedava, WhatsApp geri dönerse çalışır. */
 function directionFromClass(node) {
   const classList = node.classList;
   if (!classList) return null;
 
   if (classList.contains(MESSAGE_DIRECTION_CLASSES.out)) return "out";
   if (classList.contains(MESSAGE_DIRECTION_CLASSES.in)) return "in";
+
+  return null;
+}
+
+/**
+ * 3. halka: balon kuyruğu.
+ *
+ * data-icon="tail-in" / "tail-out". Dilden bağımsız, en güvenilir işaret.
+ * Ama yalnızca ardışık mesaj grubunun İLKİNDE bulunuyor (ölçtüğümüz
+ * sohbette 20 mesajın 16'sında).
+ */
+function directionFromTail(node) {
+  if (typeof node?.querySelector !== "function") return null;
+
+  if (node.querySelector(MESSAGE_TAIL.out)) return "out";
+  if (node.querySelector(MESSAGE_TAIL.in)) return "in";
+
+  return null;
+}
+
+/** Satır seçicilerini closest() için tek bir seçiciye birleştirir. */
+function rowSelector() {
+  return SELECTORS.messageRow.join(", ");
+}
+
+/**
+ * 4. halka: önceki satırlardan miras.
+ *
+ * WhatsApp kuyruğu yalnızca grubun ilkine çizdiği için, kuyruksuz bir mesaj
+ * kendinden önceki kuyruklu mesajla aynı yöne aittir. Ölçtüğümüz sohbette
+ * kuyruksuz dört mesajın dördünde de bu kural tuttu.
+ *
+ * Araya SANALLAŞTIRILMIŞ bir satır girerse zincir kesiliyor: o satırın
+ * içeriği yüklenmediği için kuyruğu olup olmadığını bilemeyiz ve üstünden
+ * atlamak yanlış mirasa yol açar. Yanlış yöndense belirsizlik yeğdir.
+ */
+function directionFromPreviousRows(node) {
+  if (typeof node?.closest !== "function") return null;
+
+  const row = node.closest(rowSelector());
+  if (!row) return null;
+
+  let sibling = row.previousElementSibling;
+  let steps = 0;
+
+  while (sibling && steps < MAX_INHERIT_LOOKBACK) {
+    if (sibling.querySelector?.(VIRTUALIZED_SELECTOR)) return null;
+
+    const tail = directionFromTail(sibling);
+    if (tail) return tail;
+
+    sibling = sibling.previousElementSibling;
+    steps += 1;
+  }
+
+  return null;
+}
+
+/**
+ * 5. halka: balonun yaslandığı yan.
+ *
+ * WhatsApp gidenleri sağa, gelenleri sola yaslıyor. Dilden bağımsız ama
+ * düzene bağlı: sağdan sola yazılan bir arayüzde ya da balon satırı
+ * dolduracak kadar genişse şaşabilir. sideFromRects bu belirsiz durumlarda
+ * null döndürüyor, biz de bir sonraki halkaya geçiyoruz.
+ */
+function directionFromGeometry(node) {
+  try {
+    const row = node.closest?.(rowSelector());
+    const bubble = queryFirst(SELECTORS.messageBubble, node);
+    if (!row || !bubble) return null;
+
+    const side = sideFromRects(
+      row.getBoundingClientRect?.(),
+      bubble.getBoundingClientRect?.()
+    );
+
+    if (side === "sol") return "in";
+    if (side === "sağ") return "out";
+
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 6. halka: teslim durumu etiketi.
+ *
+ * "Okundu", "Teslim edildi" gibi etiketler yalnızca GİDEN mesajlarda var —
+ * karşı tarafın mesajının bize ulaşıp ulaşmadığı diye bir kavram yok.
+ * Arayüz diline bağlı olduğu için zincirin sonunda; Türkçe ve İngilizce
+ * karşılanıyor.
+ *
+ * Tek yönlü bir çıkarım: etiketin VARLIĞI "giden" demek, yokluğu "gelen"
+ * demek değil (mesaj henüz tam yüklenmemiş olabilir).
+ */
+function hasDeliveryStatus(node) {
+  if (typeof node?.querySelectorAll !== "function") return false;
+
+  const labels = Array.from(node.querySelectorAll("[aria-label]"))
+    .map((element) => element.getAttribute("aria-label") ?? "")
+    .join(" ")
+    .toLocaleLowerCase("tr");
+
+  return STATUS_LABEL_PATTERN.test(labels);
+}
+
+/**
+ * Mesajın yönünü belirler.
+ *
+ * @param {Element} [node]
+ * @returns {"in"|"out"|null} Belirlenemezse null
+ */
+export function readDirection(node) {
+  if (!node || typeof node.getAttribute !== "function") return null;
+
+  const fromId = parseDirection(node.getAttribute(ATTRS.messageId));
+  if (fromId) return fromId;
+
+  const fromClass = directionFromClass(node);
+  if (fromClass) return fromClass;
+
+  const fromTail = directionFromTail(node);
+  if (fromTail) return fromTail;
+
+  const inherited = directionFromPreviousRows(node);
+  if (inherited) return inherited;
+
+  const fromGeometry = directionFromGeometry(node);
+  if (fromGeometry) return fromGeometry;
+
+  if (hasDeliveryStatus(node)) return "out";
 
   return null;
 }
@@ -220,6 +385,24 @@ function directionFromClass(node) {
  * @property {number} sentAt        Gönderilme zamanı (epoch ms)
  * @property {boolean} sentAtExact  Zaman DOM'dan mı okundu (false ise tahmin)
  */
+
+/**
+ * Bir mesaj düğümünün YALNIZCA kimliğini okur.
+ *
+ * readMessage'dan ayrı olması şart: readMessage metni olmayan mesajlarda
+ * null döndürüyor (doğru davranış, sınıflandıracak bir şey yok). Ama geçmişi
+ * işaretlerken metin gerekmiyor — sanallaştırılmış satırların, görsellerin ve
+ * sticker'ların da işaretlenmesi lazım. Yoksa kullanıcı yukarı kaydırıp o
+ * satırlar dolduğunda observer onları "yeni gelen mesaj" sanar.
+ *
+ * @param {Element} [node]
+ * @returns {string|null}
+ */
+export function readMessageId(node) {
+  if (!node || typeof node.getAttribute !== "function") return null;
+
+  return parseMessageId(node.getAttribute(ATTRS.messageId));
+}
 
 /**
  * Bir mesaj düğümünü okur.
@@ -241,7 +424,8 @@ export function readMessage(node) {
   const id = parseMessageId(dataId);
   if (!id) return null;
 
-  const direction = parseDirection(dataId) ?? directionFromClass(node);
+  // Yön zinciri; hiçbir halka tutmazsa mesaj işlenmiyor.
+  const direction = readDirection(node);
   if (!direction) return null;
 
   const textNode = queryFirst(SELECTORS.messageText, node);

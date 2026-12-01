@@ -43,15 +43,30 @@ export const SELECTORS = {
   // Mesajların aktığı kaydırılabilir liste. MutationObserver BUNA bağlanır,
   // document'a değil (CLAUDE.md veri akışı madde 1).
   messageList: [
+    // Aralık 2026'da role="application" kalktı; geri gelirse diye duruyor.
     '#main div[role="application"]',
+    // Satırların doğrudan ebeveyni. :has() ile "içinde mesaj satırı olan
+    // kapsayıcı" diyoruz; adı değişse de tutar.
+    '#main div:has(> div[role="row"])',
+    // .copyable-area birden çok düğümle eşleşebiliyor, bu yüzden sonlarda.
     "#main .copyable-area",
     "#main",
   ],
+
+  // Tek bir mesaj satırı. Sibling gezintisinde (yön mirası) kullanılıyor.
+  messageRow: ['#main div[role="row"]', 'div[role="row"]'],
+
+  // Mesaj balonunun kapsayıcısı. Yönü geometriyle ölçerken gerekiyor.
+  messageBubble: ['[data-testid="msg-container"]'],
 
   // Tek bir mesaj. data-id öznitelikli düğüm, balonun kendisi değil onu
   // saran satırdır; yön bilgisi ve kimlik bu öznitelikte duruyor.
   // querySelectorAll ile kullanılır.
   messageElement: [
+    // En dar ve en anlamlı tutamak: her mesaj düğümü conv-msg-<kimlik>
+    // biçiminde bir data-testid taşıyor.
+    'div[data-testid^="conv-msg-"]',
+    // Eski sürümler için; Aralık 2026'da bu sınıflar kalktı.
     "div.message-in[data-id], div.message-out[data-id]",
     "div[data-id]",
   ],
@@ -59,6 +74,7 @@ export const SELECTORS = {
   // Mesaj metninin bulunduğu kapsayıcı. Emoji bunun içinde <img alt="..">
   // olarak durduğu için düz textContent yeterli değil; okuyucu düğümleri geziyor.
   messageText: [
+    '[data-testid="selectable-text"]',
     "span.selectable-text",
     ".copyable-text span[dir]",
     "[data-pre-plain-text] span",
@@ -83,6 +99,24 @@ export const MESSAGE_DIRECTION_CLASSES = {
   in: "message-in",
   out: "message-out",
 };
+
+/**
+ * Balon kuyruğu — yön tespitinin BİRİNCİL işareti.
+ *
+ * WhatsApp gelen balonların soluna, giden balonların sağına küçük bir kuyruk
+ * çiziyor ve bunu data-icon ile etiketliyor. Dilden bağımsız olduğu için
+ * zincirin en başında duruyor.
+ *
+ * ÖNEMLİ sınırı: kuyruk yalnızca ardışık mesaj grubunun İLKİNE çiziliyor.
+ * Kuyruksuz mesajların yönü önceki satırlardan miras alınıyor.
+ */
+export const MESSAGE_TAIL = {
+  in: '[data-icon="tail-in"], [data-testid="tail-in"]',
+  out: '[data-icon="tail-out"], [data-testid="tail-out"]',
+};
+
+/** Sanallaştırılmış (içeriği henüz yüklenmemiş) satırları ayırt etmek için. */
+export const VIRTUALIZED_SELECTOR = '[data-virtualized="true"]';
 
 /**
  * getAttribute ile okunan öznitelik adları.
@@ -237,11 +271,13 @@ const DIAGNOSTIC_BUBBLE_SELECTOR = '[data-testid="msg-container"]';
 /**
  * Giden mesajlarda bulunan teslim durumu etiketleri.
  *
+ * Yön zincirinin son halkası olarak message-reader.js de kullanıyor.
+ *
  * Gelen mesajlarda durum bilgisi yok (karşı tarafın mesajının bize ulaşıp
  * ulaşmadığı diye bir şey olmuyor), bu yüzden bu etiketin varlığı bir yön
  * işareti olabilir. Türkçe ve İngilizce arayüz birlikte karşılanıyor.
  */
-const STATUS_LABEL_PATTERN =
+export const STATUS_LABEL_PATTERN =
   /okundu|teslim|gönderil|bekliyor|read|delivered|sent|pending/;
 
 /**
@@ -322,9 +358,9 @@ function rowSignature(row) {
 
   const idHolder = row.querySelector("[data-id]") ?? row;
 
-  // Yön ipucu ölçümü: "[19:42, 1.12.2026] Ahmet: " biçiminde "]" sonrasında
-  // gönderen adı varsa mesaj gelen, boşsa giden olmalı. Hipotezi doğrulamak
-  // için yalnızca VARLIK bilgisini üretiyoruz; adın kendisi okunmuyor.
+  // Zaman damgası özniteliği. Bir ara yön ipucu olarak denendi ("]" sonrası
+  // ad var mı) ama çürüdü: giden mesajlarda da ad bulunuyor. Yalnızca
+  // varlık bilgisi için duruyor; adın kendisi okunmuyor.
   const prePlainText =
     row
       .querySelector("[data-pre-plain-text]")
@@ -355,7 +391,6 @@ function rowSignature(row) {
       row.querySelector("[data-virtualized]")?.getAttribute("data-virtualized") ??
       null,
     hasPrePlain: prePlainText !== null,
-    prePlainHasName: prePlainText === null ? null : /\]\s*\S/.test(prePlainText),
     hasSelectableText: Boolean(row.querySelector("span.selectable-text")),
     hasCopyableText: Boolean(row.querySelector(".copyable-text")),
   };

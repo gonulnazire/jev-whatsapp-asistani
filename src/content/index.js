@@ -32,6 +32,7 @@ import {
 } from "./selectors.js";
 import {
   readMessage,
+  readMessageId,
   findMessageElements,
   collectMessageElements,
   createProcessedTracker,
@@ -43,7 +44,7 @@ import {
   downloadIcs,
 } from "../actions/calendar.js";
 
-const VERSION = "0.4.6";
+const VERSION = "0.5.0";
 
 /**
  * Service worker'dan alınan ayar özeti (API anahtarı İÇERMEZ).
@@ -75,6 +76,22 @@ const WATCHDOG_INTERVAL_MS = 1000;
  * (CLAUDE.md kural 4)
  */
 const processed = createProcessedTracker();
+
+/**
+ * Bir mesajın "canlı" sayılması için en fazla kaç yaşında olabileceği.
+ *
+ * Neden gerekli: WhatsApp mesaj satırlarını sanallaştırıyor ve yukarı
+ * kaydırınca eski mesajları DOM'a sonradan ekliyor. Observer için ikisi de
+ * "yeni düğüm eklendi" demek. Zaman damgası bunları ayırt etmenin güvenilir
+ * yolu.
+ *
+ * Beş dakika: kullanıcı başka sekmedeyken gelen bir mesajın birkaç dakika
+ * gecikmeyle işlenmesine izin verecek kadar geniş, haftalık geçmişi
+ * kaydırırken hap yağmasını engelleyecek kadar dar. Bedeli: kullanıcı uzun
+ * süre uzaktaysa, döndüğünde eski mesajlar için hap görmeyecek — ki hap
+ * zaten 15 saniyelik, o mesaj için artık "anlık eylem" sayılmaz.
+ */
+const MAX_MESSAGE_AGE_MS = 5 * 60 * 1000;
 
 const watcher = {
   /** @type {MutationObserver|null} */
@@ -168,6 +185,18 @@ async function processMessageElement(element) {
     return;
   }
 
+  // Zaman damgası okunabildiyse yaşına bakıyoruz. Okunamadıysa sentAt
+  // "şimdi" olarak doldurulduğu için bu kontrol kendiliğinden geçiyor —
+  // doğru davranış: zamanı bilmediğimiz bir mesajı eski sayıp atmak,
+  // canlı bir buluşma mesajını kaçırmak olurdu.
+  const age = Date.now() - message.sentAt;
+  if (message.sentAtExact && age > MAX_MESSAGE_AGE_MS) {
+    console.debug(
+      `[Jev] Eski mesaj atlandı (${Math.round(age / 60000)} dk önce gönderilmiş).`
+    );
+    return;
+  }
+
   await handleIncomingMessage({
     text: message.text,
     sentAt: message.sentAt,
@@ -203,9 +232,12 @@ function attachObserver(list) {
   // Sohbet değiştiyse eski sohbete ait hap ekranda kalmasın.
   if (isChatSwitch) hidePill("sohbet değişti");
 
-  const historyIds = findMessageElements(list)
-    .map((node) => readMessage(node)?.id)
-    .filter(Boolean);
+  // Kimlikleri readMessage ile DEĞİL readMessageId ile okuyoruz.
+  // readMessage metni olmayan mesajlarda null döner; sanallaştırılmış
+  // satırların, görsellerin ve sticker'ların metni yok. Onları işaretlemeden
+  // bırakırsak, kullanıcı yukarı kaydırıp satırlar dolduğunda observer
+  // hepsini "yeni gelen mesaj" sanar.
+  const historyIds = findMessageElements(list).map(readMessageId).filter(Boolean);
 
   // Dikkat: tracker SIFIRLANMIYOR. Sohbetler arası geçişte eski kimlikleri
   // tutmak, WhatsApp paneli kısa süreli yeniden oluşturduğunda aynı mesaj
