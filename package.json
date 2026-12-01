@@ -3,8 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Node'un src/ ve tests/ altindaki .js dosyalarini ES modulu olarak okumasi icin. Bagimlilik yok, bundler yok.",
+  "description": "Jev WhatsApp eklentisi. type:module, Node'un src/ ve tests/ altindaki .js dosyalarini ES modulu saymasi icin. Bundler yok; jsdom yalnizca test icin, eklentiye girmez.",
   "scripts": {
     "test": "node --test"
+  },
+  "devDependencies": {
+    "jsdom": "^29.1.1"
   }
 }
