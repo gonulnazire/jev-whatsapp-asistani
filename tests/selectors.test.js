@@ -22,6 +22,7 @@ import {
   SELECTORS,
   MESSAGE_DIRECTION_CLASSES,
   describeDom,
+  sideFromRects,
 } from "../src/content/selectors.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -324,5 +325,95 @@ describe("describeDom: yön için yer ve durum ölçümü", () => {
 
     assert.equal(describeDom(dom).rows[0].metaStatus, true);
     assert.ok(!serialized.includes("Ahmet"), serialized);
+  });
+});
+
+describe("sideFromRects: balonun yanı", () => {
+  // Yön tespiti için ölçülen düzen özelliği. Saf fonksiyon olarak ayrıldı
+  // çünkü getBoundingClientRect jsdom'da hep sıfır döndürüyor ve mantığın
+  // kendisi test edilemiyordu.
+
+  const row = { left: 0, width: 1000 };
+
+  test("solda duran balon sol döner", () => {
+    assert.equal(sideFromRects(row, { left: 10, width: 300 }), "sol");
+  });
+
+  test("sağda duran balon sağ döner", () => {
+    assert.equal(sideFromRects(row, { left: 690, width: 300 }), "sağ");
+  });
+
+  test("satırı neredeyse dolduran balonda null döner", () => {
+    // Yan bilgisi anlamsız: balon zaten ortada.
+    assert.equal(sideFromRects(row, { left: 0, width: 1000 }), null);
+  });
+
+  test("ortaya yakın balonda null döner", () => {
+    assert.equal(sideFromRects(row, { left: 480, width: 40 }), null);
+  });
+
+  test("ölçü yoksa null döner", () => {
+    assert.equal(sideFromRects(row, { left: 0, width: 0 }), null);
+    assert.equal(sideFromRects({ left: 0, width: 0 }, { left: 0, width: 10 }), null);
+    assert.equal(sideFromRects(null, null), null);
+  });
+});
+
+describe("describeDom: sanallaştırılmış satırları eler", () => {
+  // WhatsApp görünmeyen satırları boş kabuk olarak tutuyor. Teşhis raporu
+  // bunları değil, İÇERİĞİ OLAN satırları göstermeli — yoksa listenin
+  // başındaki boş kabuklar raporu doldurup işe yarar satırları dışarıda
+  // bırakıyor.
+
+  function panelWith(rows) {
+    return new JSDOM(
+      `<div id="main"><div role="application">${rows}</div></div>`
+    ).window.document;
+  }
+
+  const emptyRow = (id) =>
+    `<div role="row"><div data-id="${id}">
+       <div data-virtualized="true"></div>
+     </div></div>`;
+
+  const filledRow = (id) =>
+    `<div role="row"><div data-id="${id}">
+       <div data-virtualized="false">
+         <div data-testid="msg-container"><span class="selectable-text">x</span></div>
+       </div>
+     </div></div>`;
+
+  test("yalnızca içeriği olan satırları raporlar", () => {
+    const document = panelWith(
+      emptyRow("A") + emptyRow("B") + filledRow("C") + filledRow("D")
+    );
+
+    const report = describeDom(document);
+
+    assert.equal(report.rowCount, 4, "toplam satır sayısı bildirilmeli");
+    assert.equal(report.renderedRowCount, 2);
+    assert.deepEqual(
+      report.rows.map((r) => r.dataId),
+      ["C", "D"]
+    );
+  });
+
+  test("hiç dolu satır yoksa boş liste döner", () => {
+    const report = describeDom(panelWith(emptyRow("A")));
+
+    assert.equal(report.rowCount, 1);
+    assert.equal(report.renderedRowCount, 0);
+    assert.deepEqual(report.rows, []);
+  });
+
+  test("çok satır varsa SON yirmisini verir", () => {
+    // En yeni mesajlar listenin sonunda; işimize yarayanlar onlar.
+    const many = Array.from({ length: 30 }, (_, i) => filledRow(`M${i}`)).join("");
+
+    const report = describeDom(panelWith(many));
+
+    assert.equal(report.rows.length, 20);
+    assert.equal(report.rows[0].dataId, "M10");
+    assert.equal(report.rows[19].dataId, "M29");
   });
 });

@@ -43,7 +43,7 @@ import {
   downloadIcs,
 } from "../actions/calendar.js";
 
-const VERSION = "0.4.5";
+const VERSION = "0.4.6";
 
 /**
  * Service worker'dan alınan ayar özeti (API anahtarı İÇERMEZ).
@@ -353,7 +353,9 @@ function installTestTrigger() {
     dom: () => {
       const report = describeDom();
       console.log("[Jev] Seçici eşleşmeleri:", report.counts);
-      console.log(`[Jev] ${report.rowCount} mesaj satırı bulundu:`);
+      console.log(
+        `[Jev] ${report.rowCount} satır, ${report.renderedRowCount} tanesi dolu:`
+      );
       console.table(report.rows);
       console.log(`[Jev] Mesaj satırı yapısı:\n${report.outline}`);
       return report;

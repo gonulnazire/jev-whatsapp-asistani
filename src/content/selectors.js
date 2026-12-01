@@ -245,29 +245,51 @@ const STATUS_LABEL_PATTERN =
   /okundu|teslim|gönderil|bekliyor|read|delivered|sent|pending/;
 
 /**
+ * İki ölçüden balonun hangi yanda durduğunu hesaplar.
+ *
+ * Saf fonksiyon olarak ayrıldı çünkü getBoundingClientRect jsdom'da hep sıfır
+ * döndürüyor ve mantığın kendisi test edilemiyordu.
+ *
+ * "Ortaya yakınsa null" kuralı önemli: balon satırı neredeyse dolduruyorsa
+ * (sistem mesajları, boş kabuklar) yan bilgisi anlamsız. Bunu null yerine
+ * bir tarafa yazmak, teşhiste sahte bir örüntü üretirdi.
+ *
+ * @param {{left: number, width: number}} [rowRect]
+ * @param {{left: number, width: number}} [bubbleRect]
+ * @returns {"sol"|"sağ"|null}
+ */
+export function sideFromRects(rowRect, bubbleRect) {
+  if (!rowRect || !bubbleRect) return null;
+  if (!(rowRect.width > 0) || !(bubbleRect.width > 0)) return null;
+
+  const rowCenter = rowRect.left + rowRect.width / 2;
+  const bubbleCenter = bubbleRect.left + bubbleRect.width / 2;
+  const offset = bubbleCenter - rowCenter;
+
+  // Satır genişliğinin %5'inden az kayma: yan bilgisi güvenilir değil.
+  if (Math.abs(offset) < rowRect.width * 0.05) return null;
+
+  return offset < 0 ? "sol" : "sağ";
+}
+
+/**
  * Balonun satır içinde hangi yanda durduğunu ölçer.
  *
  * WhatsApp giden mesajları sağa, gelenleri sola yaslıyor. Bu, sınıf adları
- * karartılsa bile değişmeyen bir düzen özelliği; teşhis sırasında "hangi
- * mesaj kime ait" sorusunun kesin cevabını veriyor.
+ * karartılsa bile değişmeyen bir düzen özelliği.
  *
- * Düzen bilgisi yoksa (jsdom, gizli düğüm) null döner.
+ * Balon kapsayıcısı YOKSA null dönüyor; satırın kendisini ölçmek sahte bir
+ * sonuç üretirdi.
  */
 function measureSide(row) {
   try {
-    const bubble =
-      row.querySelector(DIAGNOSTIC_BUBBLE_SELECTOR) ?? row.firstElementChild;
+    const bubble = row.querySelector(DIAGNOSTIC_BUBBLE_SELECTOR);
+    if (!bubble) return null;
 
-    const rowRect = row.getBoundingClientRect?.();
-    const bubbleRect = bubble?.getBoundingClientRect?.();
-
-    if (!rowRect || !bubbleRect) return null;
-    if (rowRect.width === 0 || bubbleRect.width === 0) return null;
-
-    const rowCenter = rowRect.left + rowRect.width / 2;
-    const bubbleCenter = bubbleRect.left + bubbleRect.width / 2;
-
-    return bubbleCenter < rowCenter ? "sol" : "sağ";
+    return sideFromRects(
+      row.getBoundingClientRect?.(),
+      bubble.getBoundingClientRect?.()
+    );
   } catch {
     return null;
   }
@@ -385,11 +407,21 @@ export function describeDom(root = getDefaultRoot()) {
       ? Array.from(root.querySelectorAll(DIAGNOSTIC_ROW_SELECTOR))
       : [];
 
+  // Sanallaştırılmış satırlar boş kabuk: ne metin ne zaman damgası taşıyorlar.
+  // Teşhiste işe yaramadıkları gibi, listenin başında durdukları için raporu
+  // doldurup dolu satırları dışarıda bırakıyorlardı.
+  const rendered = rows.filter(
+    (row) =>
+      row.querySelector("[data-virtualized]")?.getAttribute("data-virtualized") !==
+      "true"
+  );
+
   return {
     counts,
     rowCount: rows.length,
-    // En fazla 20 satır: çıktı okunabilir kalsın.
-    rows: rows.slice(0, 20).map(rowSignature),
+    renderedRowCount: rendered.length,
+    // SON 20 dolu satır: en yeni mesajlar listenin sonunda.
+    rows: rendered.slice(-20).map(rowSignature),
     outline: sample ? outlineElement(sample) : "kök bulunamadı",
   };
 }
