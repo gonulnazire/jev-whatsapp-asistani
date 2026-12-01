@@ -11,12 +11,29 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { JSDOM } from "jsdom";
+
 import {
   queryFirst,
   queryAllFirst,
   SELECTORS,
   MESSAGE_DIRECTION_CLASSES,
+  describeDom,
 } from "../src/content/selectors.js";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+
+/** Panel fixture'ını jsdom ile yükler. */
+function loadPanel() {
+  const html = readFileSync(
+    path.join(here, "fixtures", "chat-panel-history.html"),
+    "utf8"
+  );
+  return new JSDOM(html).window.document;
+}
 
 /** Verilen eşlemeye göre cevap veren sahte bir DOM kökü üretir. */
 function fakeRoot(matches) {
@@ -118,5 +135,56 @@ describe("SELECTORS sözlüğü", () => {
     for (const target of ["messageList", "messageElement", "messageText", "prePlainText"]) {
       assert.ok(target in SELECTORS, `${target} tanımlı olmalı`);
     }
+  });
+});
+
+describe("describeDom: DOM teşhis aracı", () => {
+  // WhatsApp DOM'u değiştiğinde hangi seçicinin koptuğunu bulmak için.
+  // CLAUDE.md: "düzeltmeden önce bana yeni DOM yapısını göster."
+
+  test("her aday seçici için eşleşme sayısı verir", () => {
+    const report = describeDom(loadPanel());
+
+    assert.equal(
+      report.counts.messageElement["div.message-in[data-id], div.message-out[data-id]"],
+      3
+    );
+    assert.equal(report.counts.chatPanel["#main"], 1);
+  });
+
+  test("hiç tutmayan seçiciyi sıfır olarak bildirir", () => {
+    const empty = new JSDOM("<div id='main'></div>").window.document;
+
+    const report = describeDom(empty);
+
+    assert.equal(report.counts.messageElement["div[data-id]"], 0);
+  });
+
+  test("bir mesaj satırının yapısını çıkarır", () => {
+    const report = describeDom(loadPanel());
+
+    assert.ok(report.outline.includes("<div"), report.outline);
+    assert.ok(report.outline.includes("data-id="), report.outline);
+  });
+
+  test("çıktıda mesaj METNİ bulunmaz", () => {
+    // Teşhis çıktısı bana gönderilecek; mesaj içeriği içinde olmamalı.
+    const report = describeDom(loadPanel());
+
+    assert.ok(!report.outline.includes("Merhaba"), report.outline);
+    assert.ok(!report.outline.includes("buluşalım"), report.outline);
+  });
+
+  test("telefon numarasını ve gönderen adını maskeler", () => {
+    const report = describeDom(loadPanel());
+
+    assert.ok(!report.outline.includes("905551112233"), report.outline);
+    assert.ok(!report.outline.includes("Ahmet"), report.outline);
+  });
+
+  test("kök yoksa çökmez", () => {
+    const report = describeDom(null);
+
+    assert.equal(report.outline, "kök bulunamadı");
   });
 });

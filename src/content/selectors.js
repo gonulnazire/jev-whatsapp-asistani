@@ -171,3 +171,106 @@ export function findMessageInput(root) {
 export function findMessageList(root) {
   return queryFirst(SELECTORS.messageList, root);
 }
+
+// --- Teşhis --------------------------------------------------------------
+//
+// WhatsApp DOM'u değiştiğinde hangi seçicinin koptuğunu bulmak için.
+// CLAUDE.md: "WhatsApp DOM'u değişip bir seçici bozulursa yalnızca
+// selectors.js dosyasını düzelt; düzeltmeden önce bana yeni DOM yapısını
+// göster." Bu fonksiyon o "göster" adımını tek komuta indiriyor.
+
+/** Sözlükte olmayan ama teşhiste işe yarayan ek yoklamalar. */
+const EXTRA_PROBES = {
+  "[data-id] (sayfanın tamamı)": "[data-id]",
+  'div[role="row"]': '#main div[role="row"]',
+  "div.message-in": "#main div.message-in",
+  "div.message-out": "#main div.message-out",
+  'div[contenteditable="true"]': 'div[contenteditable="true"]',
+};
+
+/**
+ * Öznitelik değerlerini teşhis çıktısına uygun hale getirir.
+ *
+ * Bu çıktı dışarıya (bana) gönderilecek, bu yüzden kişisel veri
+ * taşımamalı: data-id içindeki telefon numarası ve data-pre-plain-text
+ * içindeki gönderen adı maskeleniyor.
+ */
+function maskAttributeValue(name, value) {
+  if (name === "data-id") return value.replace(/\d{7,}/g, "NUMARA");
+  if (name === "data-pre-plain-text") return value.replace(/\].*$/, "] AD: ");
+  // Rastgele üretilmiş sınıf adları uzun olabiliyor; ilk birkaçı yeter.
+  if (name === "class") return value.split(/\s+/).slice(0, 5).join(" ");
+
+  return value.length > 40 ? `${value.slice(0, 40)}…` : value;
+}
+
+/**
+ * Düğüm ağacının yapısını metne döker.
+ *
+ * Yalnızca etiket adları ve öznitelikler yazılıyor; METİN DÜĞÜMLERİ HİÇ
+ * OKUNMUYOR. Yani mesaj içeriği çıktıya giremez.
+ */
+function outlineElement(element, depth = 0, maxDepth = 7) {
+  if (!element || depth > maxDepth) return "";
+
+  const attributes = Array.from(element.attributes ?? [])
+    .map((attr) => `${attr.name}="${maskAttributeValue(attr.name, attr.value)}"`)
+    .join(" ");
+
+  const indent = "  ".repeat(depth);
+  const head = `${indent}<${element.tagName.toLowerCase()}${attributes ? " " + attributes : ""}>\n`;
+
+  return (
+    head +
+    Array.from(element.children ?? [])
+      .map((child) => outlineElement(child, depth + 1, maxDepth))
+      .join("")
+  );
+}
+
+/**
+ * DOM teşhis raporu üretir.
+ *
+ * counts: her hedef için, her aday seçicinin kaç düğüm eşleştirdiği.
+ *         Sıfır olan satır, kopan seçiciyi doğrudan gösteriyor.
+ * outline: bir mesaj satırının maskelenmiş yapısı.
+ *
+ * @param {ParentNode} [root]
+ * @returns {{ counts: Record<string, Record<string, number>>, outline: string }}
+ */
+export function describeDom(root = getDefaultRoot()) {
+  const counts = {};
+
+  const countFor = (selector) => {
+    if (!root || typeof root.querySelectorAll !== "function") return 0;
+    try {
+      return root.querySelectorAll(selector).length;
+    } catch {
+      return -1; // geçersiz seçici
+    }
+  };
+
+  for (const [target, candidates] of Object.entries(SELECTORS)) {
+    counts[target] = {};
+    for (const selector of candidates) {
+      counts[target][selector] = countFor(selector);
+    }
+  }
+
+  counts.ekYoklamalar = {};
+  for (const [label, selector] of Object.entries(EXTRA_PROBES)) {
+    counts.ekYoklamalar[label] = countFor(selector);
+  }
+
+  // Örnek olarak bir mesaj satırı: en bilgilendirici olandan başlayarak.
+  const sample =
+    queryFirst(SELECTORS.prePlainText, root)?.closest?.('div[role="row"]') ??
+    queryFirst(['#main div[role="row"]'], root) ??
+    queryFirst(SELECTORS.messageElement, root) ??
+    queryFirst(SELECTORS.messageList, root);
+
+  return {
+    counts,
+    outline: sample ? outlineElement(sample) : "kök bulunamadı",
+  };
+}

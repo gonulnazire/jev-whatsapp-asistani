@@ -28,6 +28,7 @@ import {
   findComposerFooter,
   findMessageInput,
   findMessageList,
+  describeDom,
 } from "./selectors.js";
 import {
   readMessage,
@@ -42,7 +43,7 @@ import {
   downloadIcs,
 } from "../actions/calendar.js";
 
-const VERSION = "0.4.0";
+const VERSION = "0.4.1";
 
 /**
  * Service worker'dan alınan ayar özeti (API anahtarı İÇERMEZ).
@@ -343,6 +344,18 @@ function installTestTrigger() {
     hide: () => hidePill("test"),
     /** Seçicilerin durumunu yazdırır. */
     check: reportSelectorHealth,
+    /**
+     * WhatsApp DOM'unun teşhis raporu.
+     *
+     * Bir seçici bozulduğunda hangisinin koptuğunu gösterir. Çıktıda mesaj
+     * metni yok; telefon numarası ve gönderen adı maskeli (bkz. describeDom).
+     */
+    dom: () => {
+      const report = describeDom();
+      console.log("[Jev] Seçici eşleşmeleri:", report.counts);
+      console.log(`[Jev] Mesaj satırı yapısı:\n${report.outline}`);
+      return report;
+    },
     /** Service worker'dan gelen ayar özetini gösterir (anahtar içermez). */
     settings: () => ({ ...settings }),
     /** Observer'ın durumunu gösterir. */
@@ -466,7 +479,7 @@ export async function start() {
   applySettings(loaded ?? {});
 
   console.log(
-    "[Jev] Tanılama: jevTest.status() · jevTest.settings() · jevTest.check() · " +
+    "[Jev] Tanılama: jevTest.status() · jevTest.dom() · jevTest.check() · " +
       "jevTest.try(\"Yarın 19:00'da buluşalım\") · Ctrl+Shift+Y"
   );
 }
