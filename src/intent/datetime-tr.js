@@ -1,0 +1,551 @@
+// Türkçe tarih/saat çözümleyici.
+//
+// İşi: "Yarın saat 19:00'da buluşalım mı?" gibi bir metni somut bir ana
+// çevirmek. Sınıflandırıcıdan BAĞIMSIZ çalışır:
+//   - sınıflandırıcı "bu bir buluşma mı?" sorusunu cevaplar
+//   - bu dosya "tam olarak ne zaman?" sorusunu cevaplar
+// Bu ayrım bilinçli: Aşama 4'te Jev farklı bir entities şeması döndürse bile
+// buradaki çözümleme hiç etkilenmiyor, çünkü girdisi ham metin.
+//
+// SAAT DİLİMİ — bu dosyanın en kritik noktası:
+// CLAUDE.md saat dilimini Europe/Istanbul olarak sabitliyor. Yerel Date
+// aritmetiği (new Date(y, m, d, h)) kullansaydık kod yalnızca UTC+3'teki bir
+// makinede doğru çalışırdı. Bunun yerine takvim hesabını "sivil" (yıl, ay,
+// gün) değerler üzerinde yapıyor, ana çevirirken ofseti Intl'den okuyoruz.
+// Türkiye 2016'dan beri yaz saati uygulamıyor ama geri gelirse kod uyum
+// sağlar, çünkü ofseti sabit yazmıyoruz.
+//
+// GÖRELİ TARİHLER: "yarın" okunma zamanına göre değil, mesajın GÖNDERİLME
+// zamanına göre çözülür (CLAUDE.md veri akışı madde 6).
+
+const TIME_ZONE = "Europe/Istanbul";
+
+/** Saati belirli etkinliklerin varsayılan süresi. */
+const DEFAULT_DURATION_MS = 60 * 60 * 1000;
+
+/** Intl beklenmedik bir şey döndürürse kullanılacak ofset (bugünkü değer). */
+const FALLBACK_OFFSET = "+03:00";
+
+const MONTH_NAMES = [
+  "Ocak",
+  "Şubat",
+  "Mart",
+  "Nisan",
+  "Mayıs",
+  "Haziran",
+  "Temmuz",
+  "Ağustos",
+  "Eylül",
+  "Ekim",
+  "Kasım",
+  "Aralık",
+];
+
+/** getUTCDay() ile aynı sıra: 0 = pazar. */
+const DAY_LABELS = [
+  "Pazar",
+  "Pazartesi",
+  "Salı",
+  "Çarşamba",
+  "Perşembe",
+  "Cuma",
+  "Cumartesi",
+];
+
+// --- Saat dilimi yardımcıları -------------------------------------------
+
+const CIVIL_FORMAT = new Intl.DateTimeFormat("en-US", {
+  timeZone: TIME_ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  // h23: gece yarısı "24" değil "00" olarak gelsin.
+  hourCycle: "h23",
+});
+
+const OFFSET_FORMAT = new Intl.DateTimeFormat("en-US", {
+  timeZone: TIME_ZONE,
+  timeZoneName: "longOffset",
+});
+
+const pad2 = (value) => String(value).padStart(2, "0");
+
+/** Bir anın İstanbul'daki sivil (duvar saati) karşılığı. */
+function civilPartsOf(instant) {
+  const parts = {};
+  for (const { type, value } of CIVIL_FORMAT.formatToParts(new Date(instant))) {
+    if (type !== "literal") parts[type] = value;
+  }
+
+  return {
+    year: Number(parts.year),
+    month: Number(parts.month),
+    day: Number(parts.day),
+    hour: Number(parts.hour),
+    minute: Number(parts.minute),
+  };
+}
+
+/** Verilen andaki İstanbul ofseti, "+03:00" biçiminde. */
+function offsetAt(instant) {
+  const formatted = OFFSET_FORMAT.format(new Date(instant));
+  const match = formatted.match(/GMT([+-]\d{2}:\d{2})/);
+
+  if (match) return match[1];
+  // "GMT" tek başına geldiyse ofset sıfır demektir.
+  if (/GMT(?![+-])/.test(formatted)) return "+00:00";
+
+  return FALLBACK_OFFSET;
+}
+
+/**
+ * Sivil değerleri (İstanbul duvar saati) bir ana çevirir.
+ *
+ * İki aşamalı: önce bugünkü ofsetle geçici bir an kuruyoruz, sonra o anda
+ * geçerli GERÇEK ofseti okuyup gerekiyorsa yeniden hesaplıyoruz. Böylece
+ * yaz saati geri gelse bile doğru çalışır.
+ */
+function toInstant({ year, month, day }, hour = 0, minute = 0) {
+  const iso = `${year}-${pad2(month)}-${pad2(day)}T${pad2(hour)}:${pad2(minute)}:00`;
+
+  const provisional = Date.parse(`${iso}${FALLBACK_OFFSET}`);
+  if (Number.isNaN(provisional)) return NaN;
+
+  const actualOffset = offsetAt(provisional);
+  if (actualOffset === FALLBACK_OFFSET) return provisional;
+
+  return Date.parse(`${iso}${actualOffset}`);
+}
+
+/**
+ * Sivil tarihe gün ekler.
+ *
+ * UTC üzerinden hesaplıyoruz: ay sonları ve artık yıllar için Date'in kendi
+ * takvim mantığını kullanmak, elle gün sayısı tutmaktan güvenli.
+ */
+function addDays({ year, month, day }, amount) {
+  const date = new Date(Date.UTC(year, month - 1, day));
+  date.setUTCDate(date.getUTCDate() + amount);
+
+  return {
+    year: date.getUTCFullYear(),
+    month: date.getUTCMonth() + 1,
+    day: date.getUTCDate(),
+  };
+}
+
+/** Sivil tarihin haftanın hangi günü olduğu (0 = pazar). */
+function dayOfWeek({ year, month, day }) {
+  return new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+}
+
+/** İki sivil tarih arasındaki gün farkı. */
+function dayDifference(from, to) {
+  const fromUtc = Date.UTC(from.year, from.month - 1, from.day);
+  const toUtc = Date.UTC(to.year, to.month - 1, to.day);
+
+  return Math.round((toUtc - fromUtc) / 86_400_000);
+}
+
+// --- Metin yardımcıları --------------------------------------------------
+
+/**
+ * İpucunu kelime sınırlarına saygılı bir regex'e çevirir.
+ *
+ * mock-classifier.js'te neredeyse aynı yardımcı var. Bilerek tekrar ettim:
+ * oradan import etmek, çözümleyiciyi Aşama 4'te yerini Jev'e bırakacak bir
+ * modüle bağlardı. Beş satırlık tekrar, yanlış bağımlılıktan iyi.
+ *
+ * \b yerine Unicode lookaround: JavaScript'te \b yalnızca ASCII bilir,
+ * "salı" ya da "öğle" gibi kelimelerde yanlış çalışır.
+ */
+function toWordRegex(hint) {
+  const escaped = hint
+    .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    .replace(/\s+/g, "\\s+");
+
+  return new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "u");
+}
+
+/** Türkçe kurallarıyla küçük harfe çevirir ("YARIN" → "yarın"). */
+function normalize(text) {
+  return String(text ?? "").toLocaleLowerCase("tr");
+}
+
+/**
+ * Verilen ipuçlarından metinde EN ÖNCE geçeni bulur.
+ *
+ * Liste sırası değil konum önemli: "yarın sabah" ifadesinde hangi ipucunun
+ * sözlükte önce yazıldığı sonucu değiştirmemeli.
+ */
+function findEarliest(text, entries) {
+  let best = null;
+
+  for (const [key, regex] of entries) {
+    const match = text.match(regex);
+    if (!match) continue;
+    if (best === null || match.index < best.index) {
+      best = { key, index: match.index };
+    }
+  }
+
+  return best;
+}
+
+// --- Sözlükler -----------------------------------------------------------
+
+const DAY_NAME_TO_DOW = {
+  pazartesi: 1,
+  salı: 2,
+  çarşamba: 3,
+  perşembe: 4,
+  cuma: 5,
+  cumartesi: 6,
+  pazar: 0,
+};
+
+const DAY_NAME_ENTRIES = Object.keys(DAY_NAME_TO_DOW).map((name) => [
+  name,
+  toWordRegex(name),
+]);
+
+const NEXT_WEEK_REGEXES = [
+  toWordRegex("haftaya"),
+  toWordRegex("gelecek hafta"),
+  toWordRegex("önümüzdeki hafta"),
+];
+
+const TODAY_REGEX = toWordRegex("bugün");
+const TOMORROW_REGEX = toWordRegex("yarın");
+const DAY_AFTER_TOMORROW_REGEX = toWordRegex("öbür gün");
+const WEEKEND_REGEX = toWordRegex("hafta sonu");
+
+/**
+ * Gün bölümleri: rakamı nasıl yorumlayacağımızı ve rakam yoksa hangi saati
+ * varsayacağımızı belirler.
+ *
+ * shift(hour): verilen 1-12 arası rakamı 24 saatlik düzene çevirir.
+ */
+const DAYPARTS = {
+  sabah: { defaultHour: 9, shift: (h) => (h === 12 ? 0 : h) },
+  "öğleden sonra": { defaultHour: 15, shift: (h) => (h === 12 ? 12 : h + 12) },
+  öğlen: { defaultHour: 12, shift: (h) => (h === 12 ? 12 : h + 12) },
+  öğle: { defaultHour: 12, shift: (h) => (h === 12 ? 12 : h + 12) },
+  akşamüstü: { defaultHour: 17, shift: (h) => (h === 12 ? 12 : h + 12) },
+  akşam: { defaultHour: 19, shift: (h) => (h === 12 ? 12 : h + 12) },
+  // "gece 11" → 23:00 ama "gece 2" → 02:00.
+  gece: { defaultHour: 21, shift: (h) => (h >= 7 && h <= 11 ? h + 12 : h) },
+};
+
+const DAYPART_ENTRIES = Object.keys(DAYPARTS).map((name) => [
+  name,
+  toWordRegex(name),
+]);
+
+/** "19:00" ve "20.30". */
+const CLOCK_REGEX = /(?<![\p{L}\p{N}])([01]?\d|2[0-3])[:.]([0-5]\d)(?![\p{N}])/u;
+
+/** "saat 7", "saat 15". */
+const HOUR_AFTER_SAAT_REGEX = /saat\s*([01]?\d|2[0-3])(?![\p{N}])/u;
+
+/** "7'de", "19'da", "8 te". */
+const HOUR_WITH_SUFFIX_REGEX =
+  /(?<![\p{L}\p{N}])([01]?\d|2[0-3])\s*['’]?\s*(?:de|da|te|ta)(?![\p{L}])/u;
+
+// --- Tarih çözümleme ----------------------------------------------------
+
+/**
+ * Metindeki tarih ipucunu sivil bir tarihe çevirir.
+ *
+ * @returns {{ date: object, shift: "none"|"nextWeekIfPast" }|null}
+ *   shift, saat hesaplandıktan SONRA tarihi kaydırma kuralını söyler.
+ */
+function resolveDate(text, sentCivil) {
+  const dayName = findEarliest(text, DAY_NAME_ENTRIES);
+  const mentionsNextWeek = NEXT_WEEK_REGEXES.some((regex) => regex.test(text));
+
+  // "haftaya salı" → gelecek haftanın salısı. Türkçede hafta pazartesi başlar.
+  if (mentionsNextWeek) {
+    if (dayName) {
+      const currentIso = dayOfWeek(sentCivil) === 0 ? 7 : dayOfWeek(sentCivil);
+      const targetIso =
+        DAY_NAME_TO_DOW[dayName.key] === 0 ? 7 : DAY_NAME_TO_DOW[dayName.key];
+
+      const daysToNextMonday = 8 - currentIso;
+
+      return {
+        date: addDays(sentCivil, daysToNextMonday + targetIso - 1),
+        shift: "none",
+      };
+    }
+
+    return { date: addDays(sentCivil, 7), shift: "none" };
+  }
+
+  if (TODAY_REGEX.test(text)) return { date: sentCivil, shift: "none" };
+  if (TOMORROW_REGEX.test(text)) {
+    return { date: addDays(sentCivil, 1), shift: "none" };
+  }
+  if (DAY_AFTER_TOMORROW_REGEX.test(text)) {
+    return { date: addDays(sentCivil, 2), shift: "none" };
+  }
+
+  if (WEEKEND_REGEX.test(text)) {
+    return { date: nextDayOfWeek(sentCivil, 6), shift: "none" };
+  }
+
+  if (dayName) {
+    // Gün adı tek başına: bu haftadaki ilk denk gelen gün (bugün dahil).
+    // Saat geçmişse haftaya kaydırılacak; kararı resolveDateTime veriyor.
+    return {
+      date: nextDayOfWeek(sentCivil, DAY_NAME_TO_DOW[dayName.key]),
+      shift: "nextWeekIfPast",
+    };
+  }
+
+  return null;
+}
+
+/** Verilen günden itibaren (bugün dahil) ilk denk gelen haftanın günü. */
+function nextDayOfWeek(fromCivil, targetDow) {
+  const delta = (targetDow - dayOfWeek(fromCivil) + 7) % 7;
+  return addDays(fromCivil, delta);
+}
+
+// --- Saat çözümleme -----------------------------------------------------
+
+/**
+ * Metindeki saat ipucunu okur.
+ *
+ * @returns {{ hour: number, minute: number, ambiguous: boolean }|null}
+ *   ambiguous: rakam var ama sabah/akşam belirsiz. Böyle durumlarda hour
+ *   henüz SEÇİLMEMİŞTİR; seçimi resolveDateTime yapar çünkü karar tarihe
+ *   ve gönderilme zamanına bağlı.
+ */
+function resolveTime(text) {
+  // 1) En belirgin biçim: tam saat. Gün bölümü yazılmış olsa bile buna
+  //    güveniyoruz ("sabah 9:05" → 09:05).
+  const clock = text.match(CLOCK_REGEX);
+  if (clock) {
+    return {
+      hour: Number(clock[1]),
+      minute: Number(clock[2]),
+      ambiguous: false,
+    };
+  }
+
+  const daypart = findEarliest(text, DAYPART_ENTRIES);
+
+  // 2) Yalnızca rakam veren biçimler.
+  const bareHourMatch =
+    text.match(HOUR_AFTER_SAAT_REGEX) ?? text.match(HOUR_WITH_SUFFIX_REGEX);
+
+  if (bareHourMatch) {
+    const rawHour = Number(bareHourMatch[1]);
+
+    // Gün bölümü varsa belirsizlik kalmaz: "akşam 7" kesin 19:00.
+    if (daypart) {
+      return {
+        hour: DAYPARTS[daypart.key].shift(rawHour),
+        minute: 0,
+        ambiguous: false,
+      };
+    }
+
+    // 0 ve 12-23 zaten 24 saatlik düzende; belirsizlik yok.
+    if (rawHour === 0 || rawHour >= 12) {
+      return { hour: rawHour, minute: 0, ambiguous: false };
+    }
+
+    // 1-11 arası: sabah mı akşam mı belli değil. Kararı çağıran veriyor.
+    return { hour: rawHour, minute: 0, ambiguous: true };
+  }
+
+  // 3) Rakam yok, yalnızca gün bölümü: varsayılan saat ama belirsiz.
+  if (daypart) {
+    return {
+      hour: DAYPARTS[daypart.key].defaultHour,
+      minute: 0,
+      ambiguous: true,
+    };
+  }
+
+  return null;
+}
+
+// --- Genel arayüz --------------------------------------------------------
+
+/**
+ * @typedef {Object} ResolvedDateTime
+ * @property {number} start          Başlangıç anı (epoch ms)
+ * @property {number} end            Bitiş anı (epoch ms)
+ * @property {boolean} allDay        Saat bilinmiyor; tüm gün etkinliği
+ * @property {boolean} ambiguousHour Saat tahmin edildi (sabah/akşam belirsizdi)
+ * @property {string} dayLabel       "Bugün", "Yarın", "Cuma", "8 Aralık"
+ * @property {string|null} timeLabel "19:00" ya da allDay ise null
+ */
+
+/**
+ * Metindeki buluşma zamanını çözümler.
+ *
+ * @param {string} text   Mesaj metni
+ * @param {number} sentAt Mesajın gönderilme anı (epoch ms)
+ * @returns {ResolvedDateTime|null} Çözümlenemezse null
+ */
+export function resolveDateTime(text, sentAt) {
+  if (!Number.isFinite(sentAt)) return null;
+
+  const normalized = normalize(text);
+  if (!normalized) return null;
+
+  const sentCivil = civilPartsOf(sentAt);
+
+  const dateHint = resolveDate(normalized, sentCivil);
+  const timeHint = resolveTime(normalized);
+
+  // Ne tarih ne saat: takvime koyacak bir şey yok.
+  if (!dateHint && !timeHint) return null;
+
+  // Saat yok, tarih var → tüm gün etkinliği.
+  if (!timeHint) {
+    const start = toInstant(dateHint.date, 0, 0);
+    const end = toInstant(addDays(dateHint.date, 1), 0, 0);
+
+    return {
+      start,
+      end,
+      allDay: true,
+      ambiguousHour: false,
+      dayLabel: buildDayLabel(sentCivil, dateHint.date),
+      timeLabel: null,
+    };
+  }
+
+  // Tarih yoksa bugünü varsayıyoruz, ama "geçmişse yarına kaydır" kuralıyla.
+  const baseDate = dateHint?.date ?? sentCivil;
+  const dateWasExplicit = dateHint !== null;
+
+  const chosen = chooseInstant({
+    baseDate,
+    timeHint,
+    sentAt,
+    dateWasExplicit,
+    shiftRule: dateHint?.shift ?? "tomorrowIfPast",
+  });
+
+  return {
+    start: chosen.start,
+    end: chosen.start + DEFAULT_DURATION_MS,
+    allDay: false,
+    ambiguousHour: timeHint.ambiguous,
+    dayLabel: buildDayLabel(sentCivil, chosen.date),
+    timeLabel: `${pad2(chosen.hour)}:${pad2(timeHint.minute)}`,
+  };
+}
+
+/**
+ * Saati ve gerekiyorsa tarihi kesinleştirir.
+ *
+ * Belirsiz saatlerde (1-11 arası, gün bölümü yok) iki farklı kural var ve
+ * bu asimetri bilinçli:
+ *
+ *  - Tarih AÇIKÇA verilmişse ("yarın 7'de") akşam yorumunu seçiyoruz, çünkü
+ *    buluşmalar ağırlıklı olarak akşam oluyor ve iki yorum da gelecekte.
+ *  - Tarih verilmemişse ("7'de") gönderilme anından sonraki EN YAKIN yorumu
+ *    seçiyoruz. Sabah 05:00'te gelen "7'de" mesajı 07:00 demektir; aynı
+ *    mesaj 10:00'da gelirse 19:00 demektir.
+ *
+ * Her iki durumda da ambiguousHour true kalıyor ve hap soru işareti
+ * gösteriyor; yani tahmin kullanıcıdan saklanmıyor.
+ */
+function chooseInstant({ baseDate, timeHint, sentAt, dateWasExplicit, shiftRule }) {
+  if (timeHint.ambiguous && timeHint.hour >= 1 && timeHint.hour <= 11) {
+    const morning = toInstant(baseDate, timeHint.hour, timeHint.minute);
+    const evening = toInstant(baseDate, timeHint.hour + 12, timeHint.minute);
+
+    if (dateWasExplicit) {
+      return { start: evening, hour: timeHint.hour + 12, date: baseDate };
+    }
+
+    const upcoming = [
+      { start: morning, hour: timeHint.hour },
+      { start: evening, hour: timeHint.hour + 12 },
+    ]
+      .filter((candidate) => candidate.start > sentAt)
+      .sort((a, b) => a.start - b.start)[0];
+
+    if (upcoming) return { ...upcoming, date: baseDate };
+
+    // İki yorum da geçmişte: yarının akşamına taşı.
+    const tomorrow = addDays(baseDate, 1);
+    return {
+      start: toInstant(tomorrow, timeHint.hour + 12, timeHint.minute),
+      hour: timeHint.hour + 12,
+      date: tomorrow,
+    };
+  }
+
+  const start = toInstant(baseDate, timeHint.hour, timeHint.minute);
+
+  if (start > sentAt) {
+    return { start, hour: timeHint.hour, date: baseDate };
+  }
+
+  // Geçmiş bir an çıktı. Ne kadar kaydıracağımız tarihin nasıl verildiğine bağlı.
+  if (shiftRule === "nextWeekIfPast") {
+    // "salı 09:00" salı sabahı 10:00'da geldiyse: sonraki salı.
+    const nextWeek = addDays(baseDate, 7);
+    return {
+      start: toInstant(nextWeek, timeHint.hour, timeHint.minute),
+      hour: timeHint.hour,
+      date: nextWeek,
+    };
+  }
+
+  if (shiftRule === "tomorrowIfPast") {
+    const tomorrow = addDays(baseDate, 1);
+    return {
+      start: toInstant(tomorrow, timeHint.hour, timeHint.minute),
+      hour: timeHint.hour,
+      date: tomorrow,
+    };
+  }
+
+  // Tarih açıkça verilmişti ("bugün 09:00"). Kullanıcının dediğini
+  // değiştirmiyoruz; geçmiş bir etkinlik de olsa onun kararı.
+  return { start, hour: timeHint.hour, date: baseDate };
+}
+
+/**
+ * Bir anı İstanbul gününe göre "YYYYMMDD" olarak yazar.
+ *
+ * Neden burada: saat dilimi bilgisi bu dosyada toplanıyor. Tüm gün
+ * etkinliklerinde (Google Takvim linki ve .ics) gün, UTC'ye çevrilerek
+ * yazılamaz — 00:00 İstanbul, UTC'de önceki günün 21:00'i olduğu için
+ * etkinlik bir gün geriye kayardı.
+ *
+ * @param {number} instant epoch ms
+ * @returns {string}
+ */
+export function formatIstanbulDate(instant) {
+  const { year, month, day } = civilPartsOf(instant);
+  return `${year}${pad2(month)}${pad2(day)}`;
+}
+
+/**
+ * Gün için insan okunur etiket.
+ *
+ * Neden 7 günden sonra gün adı yerine tarih: "Salı" dediğimizde kullanıcı
+ * hangi salı olduğunu anlamaz. "8 Aralık" belirsizlik bırakmıyor.
+ */
+function buildDayLabel(sentCivil, targetCivil) {
+  const offset = dayDifference(sentCivil, targetCivil);
+
+  if (offset === 0) return "Bugün";
+  if (offset === 1) return "Yarın";
+  if (offset >= 2 && offset <= 6) return DAY_LABELS[dayOfWeek(targetCivil)];
+
+  return `${targetCivil.day} ${MONTH_NAMES[targetCivil.month - 1]}`;
+}

@@ -1,0 +1,258 @@
+// Takvim eylemi testleri.
+//
+// Google Takvim linki ve .ics içeriği saf fonksiyonlarla üretiliyor, bu yüzden
+// tamamı test edilebilir. Yalnızca "sekmeyi aç" ve "dosyayı indir" adımları
+// tarayıcı gerektirdiği için elle doğrulanıyor.
+
+import { test, describe } from "node:test";
+import assert from "node:assert/strict";
+
+import {
+  extractPlace,
+  buildEventTitle,
+  buildEvent,
+  buildGoogleCalendarUrl,
+  buildIcsContent,
+} from "../src/actions/calendar.js";
+
+/** Salı, 1 Aralık 2026, 10:00 İstanbul. */
+const SENT_AT = Date.parse("2026-12-01T10:00:00+03:00");
+
+describe("extractPlace", () => {
+  test("özel adı bulunma ekiyle birlikte yakalar", () => {
+    assert.equal(
+      extractPlace("Yarın saat 19:00'da Kadıköy'de buluşalım mı?"),
+      "Kadıköy"
+    );
+  });
+
+  test("kesme işareti olmayan eki de yakalar", () => {
+    assert.equal(extractPlace("Yarın Beşiktaşta buluşalım"), "Beşiktaş");
+  });
+
+  test("Türkçe büyük İ harfini korur", () => {
+    assert.equal(extractPlace("Yarın İstanbul'da buluşalım"), "İstanbul");
+  });
+
+  test("saati yer sanmaz", () => {
+    assert.equal(extractPlace("Yarın 19:00'da buluşalım"), null);
+  });
+
+  test("gün adını yer sanmaz", () => {
+    assert.equal(extractPlace("Salı'da buluşalım"), null);
+  });
+
+  test("küçük harfli sıradan kelimeyi yer saymaz", () => {
+    // Özel ad değil; büyük harf şartı yanlış pozitifleri kesiyor.
+    assert.equal(extractPlace("Yarın evde buluşalım"), null);
+  });
+
+  test("yer yoksa null döner", () => {
+    assert.equal(extractPlace("Yarın 19:00'da buluşalım"), null);
+    assert.equal(extractPlace(""), null);
+    assert.equal(extractPlace(undefined), null);
+  });
+});
+
+describe("buildEventTitle", () => {
+  test("yer bulunduğunda başlığa ekler", () => {
+    assert.equal(
+      buildEventTitle("Yarın 19:00'da Kadıköy'de buluşalım mı?"),
+      "Buluşma: Kadıköy"
+    );
+  });
+
+  test("yer yoksa yalın başlık verir", () => {
+    assert.equal(buildEventTitle("Yarın 19:00'da buluşalım"), "Buluşma");
+  });
+
+  test("başlık mesajın tamamını ASLA içermez", () => {
+    // CLAUDE.md: etkinlik başlığı kısa ve nötr olmalı.
+    const message = "Yarın 19:00'da Kadıköy'de buluşalım mı? Çok önemli bir şey var";
+
+    const title = buildEventTitle(message);
+
+    assert.ok(!title.includes("önemli"), `mesaj başlığa sızdı: ${title}`);
+    assert.ok(title.length < 40, `başlık fazla uzun: ${title}`);
+  });
+});
+
+describe("buildEvent", () => {
+  test("metinden tam bir etkinlik kurar", () => {
+    const event = buildEvent({
+      text: "Yarın saat 19:00'da Kadıköy'de buluşalım mı?",
+      sentAt: SENT_AT,
+    });
+
+    assert.equal(event.title, "Buluşma: Kadıköy");
+    assert.equal(event.location, "Kadıköy");
+    assert.equal(event.start, Date.parse("2026-12-02T19:00:00+03:00"));
+    assert.equal(event.allDay, false);
+    assert.equal(event.dayLabel, "Yarın");
+    assert.equal(event.timeLabel, "19:00");
+  });
+
+  test("zaman çözümlenemezse null döner", () => {
+    assert.equal(buildEvent({ text: "Bir ara buluşalım", sentAt: SENT_AT }), null);
+  });
+
+  test("saat belirsizse bunu etkinlikte işaretler", () => {
+    const event = buildEvent({ text: "Yarın 7'de buluşalım", sentAt: SENT_AT });
+
+    assert.equal(event.ambiguousHour, true);
+  });
+});
+
+describe("buildGoogleCalendarUrl", () => {
+  const event = {
+    title: "Buluşma: Kadıköy",
+    location: "Kadıköy",
+    start: Date.parse("2026-12-02T19:00:00+03:00"),
+    end: Date.parse("2026-12-02T20:00:00+03:00"),
+    allDay: false,
+  };
+
+  test("şablon eylemini kullanır", () => {
+    const url = new URL(buildGoogleCalendarUrl(event));
+
+    assert.equal(url.origin + url.pathname, "https://calendar.google.com/calendar/render");
+    assert.equal(url.searchParams.get("action"), "TEMPLATE");
+  });
+
+  test("başlığı ve yeri geçirir", () => {
+    const url = new URL(buildGoogleCalendarUrl(event));
+
+    assert.equal(url.searchParams.get("text"), "Buluşma: Kadıköy");
+    assert.equal(url.searchParams.get("location"), "Kadıköy");
+  });
+
+  test("saatleri UTC olarak yazar", () => {
+    // 19:00 İstanbul = 16:00 UTC.
+    const url = new URL(buildGoogleCalendarUrl(event));
+
+    assert.equal(
+      url.searchParams.get("dates"),
+      "20261202T160000Z/20261202T170000Z"
+    );
+  });
+
+  test("tüm gün etkinliğinde yalnızca tarih yazar", () => {
+    const allDayEvent = {
+      title: "Buluşma",
+      location: null,
+      start: Date.parse("2026-12-02T00:00:00+03:00"),
+      end: Date.parse("2026-12-03T00:00:00+03:00"),
+      allDay: true,
+    };
+
+    const url = new URL(buildGoogleCalendarUrl(allDayEvent));
+
+    // Tarihler İstanbul gününe göre yazılmalı. UTC'ye çevirip yazsaydık
+    // 00:00 İstanbul = önceki günün 21:00'i olduğu için bir gün geriye kayardı.
+    assert.equal(url.searchParams.get("dates"), "20261202/20261203");
+  });
+
+  test("yer yoksa location parametresi eklenmez", () => {
+    const url = new URL(buildGoogleCalendarUrl({ ...event, location: null }));
+
+    assert.equal(url.searchParams.get("location"), null);
+  });
+
+  test("mesaj metnini URL'ye KOYMAZ", () => {
+    // Gizlilik: mesaj metni tarayıcı geçmişine ve Google'a gitmemeli.
+    const built = buildEvent({
+      text: "Yarın 19:00'da Kadıköy'de buluşalım mı? Çok önemli",
+      sentAt: SENT_AT,
+    });
+
+    const url = buildGoogleCalendarUrl(built);
+
+    assert.ok(!url.includes("önemli"), "mesaj metni URL'ye sızdı");
+    assert.ok(!decodeURIComponent(url).includes("buluşalım mı"), "mesaj sızdı");
+  });
+});
+
+describe("buildIcsContent", () => {
+  const event = {
+    title: "Buluşma: Kadıköy",
+    location: "Kadıköy",
+    start: Date.parse("2026-12-02T19:00:00+03:00"),
+    end: Date.parse("2026-12-02T20:00:00+03:00"),
+    allDay: false,
+  };
+
+  const options = {
+    uid: "test-uid@jev.local",
+    now: Date.parse("2026-12-01T10:00:00+03:00"),
+  };
+
+  test("geçerli bir takvim zarfı üretir", () => {
+    const ics = buildIcsContent(event, options);
+
+    assert.ok(ics.startsWith("BEGIN:VCALENDAR"));
+    assert.ok(ics.includes("VERSION:2.0"));
+    assert.ok(ics.includes("BEGIN:VEVENT"));
+    assert.ok(ics.includes("END:VEVENT"));
+    assert.ok(ics.trimEnd().endsWith("END:VCALENDAR"));
+  });
+
+  test("satırları CRLF ile ayırır", () => {
+    // RFC 5545 şartı; bazı takvim uygulamaları LF ile dosyayı reddediyor.
+    const ics = buildIcsContent(event, options);
+
+    assert.ok(ics.includes("\r\n"), "CRLF yok");
+    assert.ok(!/[^\r]\n/.test(ics), "yalnız LF içeren satır var");
+  });
+
+  test("saatleri UTC olarak yazar", () => {
+    const ics = buildIcsContent(event, options);
+
+    assert.ok(ics.includes("DTSTART:20261202T160000Z"), ics);
+    assert.ok(ics.includes("DTEND:20261202T170000Z"), ics);
+  });
+
+  test("başlığı ve yeri yazar", () => {
+    const ics = buildIcsContent(event, options);
+
+    assert.ok(ics.includes("SUMMARY:Buluşma: Kadıköy"));
+    assert.ok(ics.includes("LOCATION:Kadıköy"));
+  });
+
+  test("verilen uid ve zaman damgasını kullanır", () => {
+    const ics = buildIcsContent(event, options);
+
+    assert.ok(ics.includes("UID:test-uid@jev.local"));
+    assert.ok(ics.includes("DTSTAMP:20261201T070000Z"));
+  });
+
+  test("tüm gün etkinliğini VALUE=DATE ile yazar", () => {
+    const allDayEvent = {
+      title: "Buluşma",
+      location: null,
+      start: Date.parse("2026-12-02T00:00:00+03:00"),
+      end: Date.parse("2026-12-03T00:00:00+03:00"),
+      allDay: true,
+    };
+
+    const ics = buildIcsContent(allDayEvent, options);
+
+    assert.ok(ics.includes("DTSTART;VALUE=DATE:20261202"), ics);
+    assert.ok(ics.includes("DTEND;VALUE=DATE:20261203"), ics);
+  });
+
+  test("metin alanlarındaki özel karakterleri kaçırır", () => {
+    // RFC 5545: virgül, noktalı virgül ve ters eğik çizgi kaçırılmalı.
+    const ics = buildIcsContent(
+      { ...event, title: "Buluşma; yer: Kadıköy, Moda", location: null },
+      options
+    );
+
+    assert.ok(ics.includes("SUMMARY:Buluşma\\; yer: Kadıköy\\, Moda"), ics);
+  });
+
+  test("yer yoksa LOCATION satırı yazılmaz", () => {
+    const ics = buildIcsContent({ ...event, location: null }, options);
+
+    assert.ok(!ics.includes("LOCATION:"));
+  });
+});

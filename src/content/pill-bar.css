@@ -44,6 +44,7 @@
 }
 
 .pill,
+.ics,
 .dismiss {
   pointer-events: auto;
 }
@@ -77,6 +78,7 @@
 
 /* Klavye ile gelen odağı belirgin göster — hap Tab ile kullanılabilir olmalı. */
 .pill:focus-visible,
+.ics:focus-visible,
 .dismiss:focus-visible {
   outline: 2px solid #00a884;
   outline-offset: 2px;
@@ -92,6 +94,32 @@
   height: 15px;
   flex: none;
   color: #00a884;
+}
+
+/* .ics yedeği. Bilerek soluk ve küçük: asıl eylem hap, bu ikincil bir çıkış. */
+.ics {
+  padding: 4px 8px;
+
+  border: 1px solid transparent;
+  border-radius: 999px;
+
+  background: transparent;
+  color: #54656f;
+
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+
+  animation: jev-pill-in 160ms ease-out;
+}
+
+.ics[hidden] {
+  display: none;
+}
+
+.ics:hover {
+  border-color: #d1d7db;
+  background: rgba(11, 20, 26, 0.04);
 }
 
 .dismiss {
@@ -150,8 +178,14 @@
     background: #2a3942;
   }
 
+  .ics,
   .dismiss {
     color: #8696a0;
+  }
+
+  .ics:hover {
+    border-color: #2a3942;
+    background: rgba(233, 237, 239, 0.06);
   }
 
   .dismiss:hover {
@@ -162,6 +196,7 @@
 /* Hareket azaltma tercihi olan kullanıcılar için animasyonu kapat. */
 @media (prefers-reduced-motion: reduce) {
   .pill,
+  .ics,
   .dismiss {
     animation: none;
   }

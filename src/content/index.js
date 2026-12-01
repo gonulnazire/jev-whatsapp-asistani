@@ -27,8 +27,14 @@ import {
   collectMessageElements,
   createProcessedTracker,
 } from "./message-reader.js";
+import {
+  buildEvent,
+  buildGoogleCalendarUrl,
+  openInGoogleCalendar,
+  downloadIcs,
+} from "../actions/calendar.js";
 
-const VERSION = "0.2.0";
+const VERSION = "0.3.0";
 
 /**
  * Bekçi (watchdog) aralığı.
@@ -77,21 +83,28 @@ export async function handleIncomingMessage(message) {
     return false;
   }
 
+  // Niyet var ama zamanı somutlaştıramıyorsak hap göstermiyoruz: tıklandığında
+  // takvime yazacak bir tarih olmazdı. Sınıflandırıcı eşiği zaten tarih ya da
+  // saat ipucu olmadan geçilemiyor, yani buraya düşmek beklenmeyen bir durum.
+  const event = buildEvent({ text: message.text, sentAt: message.sentAt });
+
+  if (!event) {
+    console.debug(
+      "[Jev] Niyet bulundu ama zaman çözümlenemedi, hap gösterilmiyor:",
+      result.entities
+    );
+    return false;
+  }
+
   console.debug(
-    `[Jev] Buluşma niyeti bulundu (confidence=${result.confidence}):`,
-    result.entities
+    `[Jev] Buluşma niyeti bulundu (confidence=${result.confidence}).`,
+    { başlangıç: new Date(event.start).toISOString(), tümGün: event.allDay }
   );
 
   return showPill({
-    label: formatPillLabel(result.entities),
-    onActivate: () => {
-      // Aşama 3'te burada calendar.js devreye girip Google Takvim sekmesini
-      // açacak. Şimdilik yalnızca eylemin tetiklendiğini doğruluyoruz.
-      console.log(
-        "[Jev] Hapa tıklandı. Aşama 3'te Google Takvim sekmesi açılacak.",
-        result.entities
-      );
-    },
+    label: formatPillLabel(event),
+    onActivate: () => openInGoogleCalendar(event),
+    onDownload: () => downloadIcs(event),
   });
 }
 
@@ -282,6 +295,13 @@ function installTestTrigger() {
     try: (text) => handleIncomingMessage(asMessage(text)),
     /** Sınıflandırma sonucunu hap göstermeden görmek için. */
     classify: (text) => classify(asMessage(text)),
+    /** Çözümlenen takvim etkinliğini görmek için. */
+    event: (text) => buildEvent(asMessage(text)),
+    /** Üretilen Google Takvim linkini sekme açmadan görmek için. */
+    url: (text) => {
+      const event = buildEvent(asMessage(text));
+      return event ? buildGoogleCalendarUrl(event) : null;
+    },
     /** Hapı elle kapatır. */
     hide: () => hidePill("test"),
     /** Seçicilerin durumunu yazdırır. */
@@ -318,7 +338,7 @@ function installTestTrigger() {
 export async function start() {
   console.log(
     `[Jev] Content script yüklendi (v${VERSION}). ` +
-      `Aşama 2: mesaj yakalama + ${activeClassifierName()} sınıflandırıcı.`
+      `Aşama 3: takvime ekleme + ${activeClassifierName()} sınıflandırıcı.`
   );
 
   reportSelectorHealth();

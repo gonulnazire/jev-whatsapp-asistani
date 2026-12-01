@@ -219,12 +219,17 @@ describe("boru hattı: sohbet değişimi", () => {
     appendMessage({ id: "OTHER0002", text: "Haftaya salı buluşuruz" });
     await tick();
 
-    // Etiket "Haftaya" diyor, "Salı" değil: Aşama 1'de formatPillLabel ham
-    // ipuçlarının İLKİNİ gösteriyor ve ipuçları metindeki konum sırasına göre
-    // dizili ("haftaya" önce geliyor). Bu bilinçli bir geçici davranış —
-    // Aşama 3'te datetime-tr.js "haftaya salı"yı tek bir somut tarihe çevirip
-    // etiketi oradan kuracak.
-    assert.equal(pillLabel(), "Takvime Ekle (Haftaya, saat?)");
+    // Burada kesin tarih metnini DOĞRULAMIYORUZ. Nedeni: fixture'daki zaman
+    // damgası ("[18:00, 1.12.2026]") makinenin yerel saatiyle yorumlanıyor,
+    // dolayısıyla "haftaya salı"nın hangi güne denk geldiği makinenin saat
+    // dilimine göre bir gün kayabilir. Tarih mantığının kendisi
+    // datetime-tr.test.js'te açık ofsetlerle, saat diliminden bağımsız
+    // olarak test ediliyor. Burada davranışı doğruluyoruz: hap çıktı ve
+    // saatin bilinmediğini söylüyor.
+    const label = pillLabel();
+
+    assert.ok(label?.startsWith("Takvime Ekle ("), `beklenmeyen etiket: ${label}`);
+    assert.ok(label?.includes("saat?"), `saat uyarısı yok: ${label}`);
   });
 
   test("sohbet değişince eski sohbetin hapı ekranda kalmaz", async () => {
@@ -242,6 +247,116 @@ describe("boru hattı: sohbet değişimi", () => {
     await new Promise((resolve) => setTimeout(resolve, 1300));
 
     assert.equal(pillLabel(), null, "hap sohbet değişince kapanmalıydı");
+  });
+});
+
+describe("boru hattı: takvime ekleme", () => {
+  // Aşama 3'ün kabul ölçütü: "Hapa tıklayınca doğru tarih ve saatle
+  // doldurulmuş bir Google Takvim sayfası açılıyor."
+  //
+  // window.open'ı kaydedici bir fonksiyonla değiştiriyoruz. Bu meşru bir
+  // sınır: tarayıcı API'si burada bitiyor, bizim kodumuz değil.
+
+  /** Hapı gösterip tıklar, açılan URL'yi döndürür. */
+  async function clickPill({ id, text }) {
+    const opened = [];
+    const originalOpen = window.open;
+    // Boş nesne döndürmek "sekme açıldı" demek; null dönerse kod .ics'e düşer.
+    window.open = (url) => {
+      opened.push(url);
+      return {};
+    };
+
+    try {
+      window.jevTest.hide();
+      appendMessage({ id, text });
+      await tick();
+
+      const pill = document
+        .getElementById("jev-pill-host")
+        .shadowRoot.querySelector(".pill");
+      pill.click();
+
+      return opened;
+    } finally {
+      window.open = originalOpen;
+    }
+  }
+
+  test("hapa tıklamak Google Takvim şablonunu açar", async () => {
+    const opened = await clickPill({
+      id: "CLICK0001",
+      text: "Yarın saat 19:00'da buluşalım mı?",
+    });
+
+    assert.equal(opened.length, 1, "tam olarak bir sekme açılmalıydı");
+
+    const url = new URL(opened[0]);
+
+    assert.equal(
+      url.origin + url.pathname,
+      "https://calendar.google.com/calendar/render"
+    );
+    assert.equal(url.searchParams.get("action"), "TEMPLATE");
+  });
+
+  test("açılan linkte saat 19:00 İstanbul olarak doğru yazılıdır", async () => {
+    const opened = await clickPill({
+      id: "CLICK0002",
+      text: "Yarın saat 19:00'da buluşalım mı?",
+    });
+
+    const dates = new URL(opened[0]).searchParams.get("dates");
+
+    // Günün kendisi makinenin saat dilimine göre kayabilir (yukarıdaki nota
+    // bakın), ama SAAT kaymaz: 19:00 İstanbul her zaman 16:00 UTC'dir.
+    assert.match(
+      dates,
+      /^\d{8}T160000Z\/\d{8}T170000Z$/,
+      `beklenmeyen tarih aralığı: ${dates}`
+    );
+  });
+
+  test("mesajdaki yer etkinlik başlığına ve konumuna geçer", async () => {
+    const opened = await clickPill({
+      id: "CLICK0003",
+      text: "Yarın 19:00'da Kadıköy'de buluşalım mı?",
+    });
+
+    const url = new URL(opened[0]);
+
+    assert.equal(url.searchParams.get("text"), "Buluşma: Kadıköy");
+    assert.equal(url.searchParams.get("location"), "Kadıköy");
+  });
+
+  test("mesaj metni linke sızmaz", async () => {
+    const opened = await clickPill({
+      id: "CLICK0004",
+      text: "Yarın 19:00'da buluşalım mı? Doğum günü sürprizi var",
+    });
+
+    const decoded = decodeURIComponent(opened[0]);
+
+    assert.ok(!decoded.includes("sürpriz"), `mesaj sızdı: ${decoded}`);
+    assert.ok(!decoded.includes("Doğum"), `mesaj sızdı: ${decoded}`);
+  });
+
+  test("tıklandıktan sonra hap kaybolur", async () => {
+    await clickPill({ id: "CLICK0005", text: "Yarın 19:00'da buluşalım mı?" });
+
+    assert.equal(pillLabel(), null);
+  });
+
+  test("saat bilinmiyorsa tüm gün etkinliği açılır", async () => {
+    const opened = await clickPill({
+      id: "CLICK0006",
+      text: "Yarın buluşalım mı?",
+    });
+
+    const dates = new URL(opened[0]).searchParams.get("dates");
+
+    // Tüm gün etkinliği: saat yok, yalnızca iki tarih.
+    assert.match(dates, /^\d{8}\/\d{8}$/, `beklenmeyen tarih aralığı: ${dates}`);
   });
 });
 

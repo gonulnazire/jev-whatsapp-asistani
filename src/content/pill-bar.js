@@ -34,6 +34,8 @@ const state = {
   host: null,
   /** @type {HTMLElement|null} */
   labelNode: null,
+  /** @type {HTMLElement|null} */
+  icsButton: null,
   /** @type {ReturnType<typeof setTimeout>|null} */
   hideTimer: null,
   /** Olay dinleyicilerini tek hamlede sökmek için. @type {AbortController|null} */
@@ -43,39 +45,42 @@ const state = {
   visible: false,
   /** @type {(() => void)|null} */
   onActivate: null,
+  /** @type {(() => void)|null} */
+  onDownload: null,
 };
 
 // --- Saf mantık (test edilebilir) ---------------------------------------
 
 /**
- * Türkçe kurallarıyla ilk harfi büyütür.
- *
- * toUpperCase() yerine toLocaleUpperCase("tr") şart: "ı" harfinin büyüğü
- * Türkçede "I", İngilizce dönüşümde ise yine "I" ama "i" harfinin büyüğü
- * Türkçede "İ" olmalı. Varsayılan dönüşüm burada hata yapar.
- */
-function capitalizeTr(text) {
-  return text.charAt(0).toLocaleUpperCase("tr") + text.slice(1);
-}
-
-/**
  * Hapın üzerinde yazacak metni kurar.
  *
- * Aşama 1'de mock'un bulduğu HAM ipuçlarını kullanıyor. Aşama 3'te
- * datetime-tr.js gerçek tarihi çözdüğünde buraya somut tarih gelecek
- * (ör. "Yarın 19:00" yerine "Pzt 8 Ara 19:00").
+ * Girdisi datetime-tr.js'nin çözümlediği etkinlik. Gün etiketi oradan hazır
+ * geliyor ("Bugün", "Yarın", "Cuma", "8 Aralık") çünkü hangi etiketin
+ * anlaşılır olduğuna karar vermek için tarihin gönderilme anına uzaklığını
+ * bilmek gerekiyor — o bilgi çözümleyicide.
  *
- * @param {{ dateHints?: string[], timeHints?: string[] }} [entities]
+ * Üç durum var ve ikisi kullanıcıyı uyarıyor:
+ *   kesin        → "Takvime Ekle (Yarın 19:00)"
+ *   saat tahmini → "Takvime Ekle (Yarın 19:00?)"
+ *   saat yok     → "Takvime Ekle (Cuma, saat?)"
+ *
+ * Tahmini soru işaretiyle GÖSTERİYORUZ, saklamıyoruz: kullanıcı neyin
+ * önerildiğini görmeden takvime eklemeye karar veremez.
+ *
+ * @param {{ dayLabel?: string|null, timeLabel?: string|null,
+ *           allDay?: boolean, ambiguousHour?: boolean }} [event]
  * @returns {string}
  */
-export function formatPillLabel(entities) {
-  const date = entities?.dateHints?.[0];
-  const time = entities?.timeHints?.[0];
+export function formatPillLabel(event) {
+  const dayLabel = event?.dayLabel ?? null;
+  const timeLabel = event?.timeLabel ?? null;
+  const mark = event?.ambiguousHour ? "?" : "";
 
-  if (date && time) return `Takvime Ekle (${capitalizeTr(date)} ${time})`;
-  if (time) return `Takvime Ekle (${time})`;
-  // Saat yoksa kullanıcıyı uyarıyoruz; takvimde saati kendisi düzeltecek.
-  if (date) return `Takvime Ekle (${capitalizeTr(date)}, saat?)`;
+  if (dayLabel && !timeLabel) return `Takvime Ekle (${dayLabel}, saat?)`;
+  if (dayLabel && timeLabel) {
+    return `Takvime Ekle (${dayLabel} ${timeLabel}${mark})`;
+  }
+  if (timeLabel) return `Takvime Ekle (${timeLabel}${mark})`;
 
   return "Takvime Ekle";
 }
@@ -146,6 +151,24 @@ function buildHost() {
 
   button.append(createCalendarIcon(), label);
 
+  // .ics yedeği (CLAUDE.md Aşama 3: "yedek olarak .ics indirme seçeneği").
+  //
+  // Neden ayrı bir düğme: Google Takvim kullanmayan biri için otomatik yedek
+  // (sekme açılamazsa .ics'e düşmek) hiç devreye girmez. Seçeneğin görünür
+  // olması gerekiyor. Görsel olarak bilerek soluk: asıl eylem hap.
+  const icsButton = document.createElement("button");
+  icsButton.type = "button";
+  icsButton.className = "ics";
+  icsButton.textContent = ".ics";
+  icsButton.title = "Takvim dosyası olarak indir";
+  icsButton.setAttribute("aria-label", "Takvim dosyası (.ics) olarak indir");
+
+  icsButton.addEventListener("click", () => {
+    const callback = state.onDownload;
+    hidePill(".ics indirildi");
+    callback?.();
+  });
+
   // Fare/dokunma kullanıcıları için kapatma düğmesi.
   // (CLAUDE.md yalnızca ESC diyor; ESC'si olmayan dokunmatik kullanıcı
   // hapı kapatamasın diye ekledim. İstenmezse çıkarılabilir.)
@@ -164,11 +187,12 @@ function buildHost() {
 
   dismiss.addEventListener("click", () => hidePill("kapat düğmesi"));
 
-  bar.append(button, dismiss);
+  bar.append(button, icsButton, dismiss);
   shadow.append(style, bar);
 
   state.host = host;
   state.labelNode = label;
+  state.icsButton = icsButton;
   return host;
 }
 
@@ -288,7 +312,7 @@ function restartHideTimer() {
 /**
  * Hapı gösterir. Zaten görünür bir hap varsa onun yerini alır.
  *
- * @param {{ label?: string, onActivate?: () => void }} [options]
+ * @param {{ label?: string, onActivate?: () => void, onDownload?: () => void }} [options]
  * @returns {boolean} Gösterilebildi mi
  */
 export function showPill(options = {}) {
@@ -308,6 +332,12 @@ export function showPill(options = {}) {
 
   state.onActivate =
     typeof options.onActivate === "function" ? options.onActivate : null;
+
+  state.onDownload =
+    typeof options.onDownload === "function" ? options.onDownload : null;
+
+  // .ics düğmesini yalnızca bir indirme eylemi verildiğinde gösteriyoruz.
+  if (state.icsButton) state.icsButton.hidden = state.onDownload === null;
 
   host.hidden = false;
   state.visible = true;
@@ -329,6 +359,7 @@ export function hidePill(reason = "elle") {
 
   state.visible = false;
   state.onActivate = null;
+  state.onDownload = null;
 
   if (state.host) state.host.hidden = true;
 

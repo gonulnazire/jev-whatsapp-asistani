@@ -1,50 +1,82 @@
 // Hap etiketi biçimlendirme testleri.
 //
-// Hapın çizimi (Shadow DOM, zamanlayıcılar) tarayıcı gerektirdiği için elle
-// doğrulanıyor. Ama etiket METNİ saf bir fonksiyon ve kullanıcının gördüğü
-// tek şey o; bu yüzden testi var.
+// Hapın çizimi (Shadow DOM, zamanlayıcılar) tarayıcı gerektirdiği için
+// pipeline.test.js ve elle doğrulanıyor. Ama etiket METNİ saf bir fonksiyon ve
+// kullanıcının gördüğü tek şey o; bu yüzden ayrı testi var.
 //
-// Aşama 1'de etiket, mock'un bulduğu ham ipuçlarından kuruluyor. Aşama 3'te
-// datetime-tr.js gerçek tarihi çözdüğünde bu fonksiyon ona göre güncellenecek.
+// Aşama 3'te imza değişti: artık ham ipuçları değil, datetime-tr'nin
+// çözümlediği etkinlik veriliyor. Böylece etiket gerçek tarihi gösteriyor.
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 
 import { formatPillLabel } from "../src/content/pill-bar.js";
 
-describe("formatPillLabel", () => {
-  test("tarih ve saat varsa ikisini birlikte gösterir", () => {
-    const label = formatPillLabel({ dateHints: ["yarın"], timeHints: ["19:00"] });
+describe("formatPillLabel: kesin zaman", () => {
+  test("gün ve saati birlikte gösterir", () => {
+    const label = formatPillLabel({
+      dayLabel: "Yarın",
+      timeLabel: "19:00",
+      allDay: false,
+      ambiguousHour: false,
+    });
 
     assert.equal(label, "Takvime Ekle (Yarın 19:00)");
   });
 
-  test("yalnızca saat varsa saati gösterir", () => {
-    const label = formatPillLabel({ dateHints: [], timeHints: ["19:00"] });
+  test("tarih etiketini olduğu gibi kullanır", () => {
+    const label = formatPillLabel({
+      dayLabel: "8 Aralık",
+      timeLabel: "20:30",
+      allDay: false,
+      ambiguousHour: false,
+    });
 
-    assert.equal(label, "Takvime Ekle (19:00)");
+    assert.equal(label, "Takvime Ekle (8 Aralık 20:30)");
   });
+});
 
-  test("saat belirsizse kullanıcıyı uyarır", () => {
+describe("formatPillLabel: belirsizlik uyarıları", () => {
+  test("saat hiç yoksa kullanıcıyı uyarır", () => {
     // CLAUDE.md Aşama 3: belirsiz saatte "saat?" uyarısı gösterilir.
-    const label = formatPillLabel({ dateHints: ["salı"], timeHints: [] });
+    const label = formatPillLabel({
+      dayLabel: "Cuma",
+      timeLabel: null,
+      allDay: true,
+      ambiguousHour: false,
+    });
 
-    assert.equal(label, "Takvime Ekle (Salı, saat?)");
+    assert.equal(label, "Takvime Ekle (Cuma, saat?)");
   });
 
-  test("hiç ipucu yoksa yalın etiket döner", () => {
-    assert.equal(formatPillLabel({ dateHints: [], timeHints: [] }), "Takvime Ekle");
-  });
+  test("saat tahmin edildiyse tahmini soru işaretiyle gösterir", () => {
+    // Tahmini saklamıyoruz: kullanıcı neyin önerildiğini görüp karar veriyor.
+    const label = formatPillLabel({
+      dayLabel: "Yarın",
+      timeLabel: "19:00",
+      allDay: false,
+      ambiguousHour: true,
+    });
 
-  test("varlıklar eksikse çökmez", () => {
+    assert.equal(label, "Takvime Ekle (Yarın 19:00?)");
+  });
+});
+
+describe("formatPillLabel: eksik veri", () => {
+  test("etkinlik yoksa yalın etiket döner", () => {
     assert.equal(formatPillLabel(undefined), "Takvime Ekle");
+    assert.equal(formatPillLabel(null), "Takvime Ekle");
     assert.equal(formatPillLabel({}), "Takvime Ekle");
   });
 
-  test("tarih ipucunu Türkçe kurallarıyla büyük harfe çevirir", () => {
-    // "ı" harfinin büyüğü "I" değil; İngilizce dönüşüm "Islı" gibi hatalar yapar.
-    const label = formatPillLabel({ dateHints: ["ılık gün"], timeHints: [] });
+  test("gün etiketi yoksa yalnızca saati gösterir", () => {
+    const label = formatPillLabel({
+      dayLabel: null,
+      timeLabel: "19:00",
+      allDay: false,
+      ambiguousHour: false,
+    });
 
-    assert.ok(label.startsWith("Takvime Ekle (I"), `gelen: ${label}`);
+    assert.equal(label, "Takvime Ekle (19:00)");
   });
 });
