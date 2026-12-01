@@ -235,3 +235,40 @@ describe("describeDom: satır parmak izleri", () => {
     assert.deepEqual(report.rows, []);
   });
 });
+
+describe("describeDom: yön ipucu ölçümü", () => {
+  // Hipotez: data-pre-plain-text'te "]" sonrasında gönderen adı varsa mesaj
+  // GELEN, yoksa GİDEN. Doğruysa her mesajda çalışan bir yön işareti olur
+  // (tail-in yalnızca mesaj grubunun ilkinde bulunuyor).
+  //
+  // Ölçüm boolean: gönderen adının kendisi hiçbir zaman okunmuyor.
+
+  test("gelen mesajda ad var olarak işaretlenir", () => {
+    const report = describeDom(loadPanel());
+
+    // Fixture'da gelen mesaj: "[14:00, 1.12.2026] Ahmet: "
+    assert.equal(report.rows[0].prePlainHasName, true);
+  });
+
+  test("giden mesajda ad yok olarak işaretlenir", () => {
+    const report = describeDom(loadPanel());
+
+    // Fixture'da giden mesaj: "[14:01, 1.12.2026] "
+    assert.equal(report.rows[1].prePlainHasName, false);
+  });
+
+  test("zaman damgası hiç yoksa null döner", () => {
+    const dom = new JSDOM(
+      `<div id="main"><div role="row"><div data-id="X"></div></div></div>`
+    ).window.document;
+
+    assert.equal(describeDom(dom).rows[0].prePlainHasName, null);
+  });
+
+  test("ölçüm gönderen adını sızdırmaz", () => {
+    const report = describeDom(loadPanel());
+
+    assert.equal(typeof report.rows[0].prePlainHasName, "boolean");
+    assert.ok(!JSON.stringify(report.rows).includes("Ahmet"));
+  });
+});

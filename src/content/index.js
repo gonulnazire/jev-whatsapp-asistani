@@ -43,7 +43,7 @@ import {
   downloadIcs,
 } from "../actions/calendar.js";
 
-const VERSION = "0.4.2";
+const VERSION = "0.4.3";
 
 /**
  * Service worker'dan alınan ayar özeti (API anahtarı İÇERMEZ).

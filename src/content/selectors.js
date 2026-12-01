@@ -258,6 +258,14 @@ function rowSignature(row) {
 
   const idHolder = row.querySelector("[data-id]") ?? row;
 
+  // Yön ipucu ölçümü: "[19:42, 1.12.2026] Ahmet: " biçiminde "]" sonrasında
+  // gönderen adı varsa mesaj gelen, boşsa giden olmalı. Hipotezi doğrulamak
+  // için yalnızca VARLIK bilgisini üretiyoruz; adın kendisi okunmuyor.
+  const prePlainText =
+    row
+      .querySelector("[data-pre-plain-text]")
+      ?.getAttribute("data-pre-plain-text") ?? null;
+
   const ariaText = Array.from(row.querySelectorAll("[aria-label]"))
     .map((element) => element.getAttribute("aria-label") ?? "")
     .join(" ")
@@ -277,7 +285,8 @@ function rowSignature(row) {
     virtualized:
       row.querySelector("[data-virtualized]")?.getAttribute("data-virtualized") ??
       null,
-    hasPrePlain: Boolean(row.querySelector("[data-pre-plain-text]")),
+    hasPrePlain: prePlainText !== null,
+    prePlainHasName: prePlainText === null ? null : /\]\s*\S/.test(prePlainText),
     hasSelectableText: Boolean(row.querySelector("span.selectable-text")),
     hasCopyableText: Boolean(row.querySelector(".copyable-text")),
   };
