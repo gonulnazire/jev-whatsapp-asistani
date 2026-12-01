@@ -1,0 +1,19 @@
+# Bağımlılıklar (şimdilik yok, ileride test aracı eklenirse)
+node_modules/
+
+# Eklenti paketleme çıktıları ve imza anahtarları
+*.zip
+*.crx
+*.pem
+
+# Yerel ayarlar ve sırlar — API anahtarı asla depoya girmez
+.env
+.env.*
+secrets.json
+
+# İşletim sistemi / editör artıkları
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
