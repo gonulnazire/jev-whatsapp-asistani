@@ -231,6 +231,48 @@ function outlineElement(element, depth = 0, maxDepth = 7) {
 /** Teşhis sırasında incelenecek mesaj satırı seçicisi. */
 const DIAGNOSTIC_ROW_SELECTOR = '#main div[role="row"]';
 
+/** Mesaj balonunun kapsayıcısı; yerini ölçmek için. */
+const DIAGNOSTIC_BUBBLE_SELECTOR = '[data-testid="msg-container"]';
+
+/**
+ * Giden mesajlarda bulunan teslim durumu etiketleri.
+ *
+ * Gelen mesajlarda durum bilgisi yok (karşı tarafın mesajının bize ulaşıp
+ * ulaşmadığı diye bir şey olmuyor), bu yüzden bu etiketin varlığı bir yön
+ * işareti olabilir. Türkçe ve İngilizce arayüz birlikte karşılanıyor.
+ */
+const STATUS_LABEL_PATTERN =
+  /okundu|teslim|gönderil|bekliyor|read|delivered|sent|pending/;
+
+/**
+ * Balonun satır içinde hangi yanda durduğunu ölçer.
+ *
+ * WhatsApp giden mesajları sağa, gelenleri sola yaslıyor. Bu, sınıf adları
+ * karartılsa bile değişmeyen bir düzen özelliği; teşhis sırasında "hangi
+ * mesaj kime ait" sorusunun kesin cevabını veriyor.
+ *
+ * Düzen bilgisi yoksa (jsdom, gizli düğüm) null döner.
+ */
+function measureSide(row) {
+  try {
+    const bubble =
+      row.querySelector(DIAGNOSTIC_BUBBLE_SELECTOR) ?? row.firstElementChild;
+
+    const rowRect = row.getBoundingClientRect?.();
+    const bubbleRect = bubble?.getBoundingClientRect?.();
+
+    if (!rowRect || !bubbleRect) return null;
+    if (rowRect.width === 0 || bubbleRect.width === 0) return null;
+
+    const rowCenter = rowRect.left + rowRect.width / 2;
+    const bubbleCenter = bubbleRect.left + bubbleRect.width / 2;
+
+    return bubbleCenter < rowCenter ? "sol" : "sağ";
+  } catch {
+    return null;
+  }
+}
+
 /** Uzun onaltılık kimlikleri kısaltır: data-testid="conv-msg-ABC123..." */
 const maskIds = (value) => value.replace(/[0-9A-F]{8,}/gi, "ID");
 
@@ -281,6 +323,11 @@ function rowSignature(row) {
     // Yön işareti aria-label içinde olabilir; adı okumadan yalnızca
     // "Siz" geçip geçmediğine bakıyoruz.
     ariaSaysSelf: /\bsiz\b/.test(ariaText),
+    // Teslim durumu etiketi yalnızca giden mesajlarda bulunur.
+    metaStatus: STATUS_LABEL_PATTERN.test(ariaText),
+    // Balonun yanı: giden sağda, gelen solda. Teşhiste "yer doğrusu" olarak
+    // kullanılıyor — hangi özniteliğin yönle örtüştüğünü böyle göreceğiz.
+    side: measureSide(row),
     ariaLabelCount: row.querySelectorAll("[aria-label]").length,
     virtualized:
       row.querySelector("[data-virtualized]")?.getAttribute("data-virtualized") ??

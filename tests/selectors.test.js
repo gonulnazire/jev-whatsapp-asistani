@@ -272,3 +272,57 @@ describe("describeDom: yön ipucu ölçümü", () => {
     assert.ok(!JSON.stringify(report.rows).includes("Ahmet"));
   });
 });
+
+describe("describeDom: yön için yer ve durum ölçümü", () => {
+  // tail-in/tail-out yalnızca mesaj grubunun ilkinde bulunuyor, bu yüzden
+  // her mesajda çalışan başka işaretler ölçülüyor:
+  //   side       → balon satırda sağda mı solda mı (WhatsApp gidenleri sağa yaslar)
+  //   metaStatus → "okundu/teslim edildi" gibi bir durum etiketi var mı
+  //                (yalnızca giden mesajlarda bulunur)
+
+  test("düzen bilgisi olmayan ortamda side null döner, hata vermez", () => {
+    // jsdom düzen hesaplamadığı için tüm ölçüler sıfır gelir.
+    const report = describeDom(loadPanel());
+
+    assert.equal(report.rows[0].side, null);
+  });
+
+  test("durum etiketi olmayan satırda metaStatus false", () => {
+    const report = describeDom(loadPanel());
+
+    assert.equal(report.rows[0].metaStatus, false);
+  });
+
+  test("okundu etiketi taşıyan satırda metaStatus true", () => {
+    const dom = new JSDOM(
+      `<div id="main"><div role="row"><div data-id="X">
+         <span aria-label=" Okundu "></span>
+       </div></div></div>`
+    ).window.document;
+
+    assert.equal(describeDom(dom).rows[0].metaStatus, true);
+  });
+
+  test("teslim edildi etiketi de yakalanır", () => {
+    const dom = new JSDOM(
+      `<div id="main"><div role="row"><div data-id="X">
+         <span aria-label="Teslim edildi"></span>
+       </div></div></div>`
+    ).window.document;
+
+    assert.equal(describeDom(dom).rows[0].metaStatus, true);
+  });
+
+  test("durum ölçümü etiket METNİNİ sızdırmaz", () => {
+    const dom = new JSDOM(
+      `<div id="main"><div role="row"><div data-id="X">
+         <span aria-label="Ahmet Yılmaz tarafından okundu"></span>
+       </div></div></div>`
+    ).window.document;
+
+    const serialized = JSON.stringify(describeDom(dom).rows);
+
+    assert.equal(describeDom(dom).rows[0].metaStatus, true);
+    assert.ok(!serialized.includes("Ahmet"), serialized);
+  });
+});
