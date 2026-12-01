@@ -269,8 +269,18 @@ export function buildIcsContent(event, options = {}) {
 export function openInGoogleCalendar(event) {
   const url = buildGoogleCalendarUrl(event);
 
-  // noopener: açılan sekme window.opener ile bu sayfaya erişemesin.
-  const opened = window.open(url, "_blank", "noopener");
+  // DİKKAT — "noopener" bilerek VERİLMİYOR.
+  //
+  // HTML standardı: noopener verildiğinde window.open HER ZAMAN null döner.
+  // Önceden noopener veriyorduk ve bu null'ı "açılamadı" sanıp .ics yedeğine
+  // düşüyorduk; sonuç olarak sekme açılıyor VE kullanıcının istemediği bir
+  // dosya iniyordu. Gerçek tarayıcıda tam olarak bu görüldü.
+  //
+  // Bedeli: açılan sekme window.opener ile bu sayfaya referans tutabiliyor.
+  // Burada kabul edilebilir, çünkü adresi biz kuruyoruz ve hedef sabit:
+  // calendar.google.com. noopener'ın koruduğu senaryo (güvenilmeyen bir
+  // siteyi açmak) burada yok.
+  const opened = window.open(url, "_blank");
 
   if (opened) return "google";
 

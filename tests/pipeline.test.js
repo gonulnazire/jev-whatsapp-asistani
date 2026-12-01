@@ -292,56 +292,59 @@ describe("boru hattı: tetiklememesi gerekenler", () => {
 });
 
 describe("boru hattı: sohbet değişimi", () => {
-  test("yeni panele bağlanır, yeni sohbetin geçmişini atlar", async () => {
-    // Sohbet değişimini taklit ediyoruz: WhatsApp panelin içeriğini baştan
-    // oluşturuyor, yani mesaj listesi düğümü yenisiyle yer değiştiriyor.
-    //
-    // Bu iki satır arasında await YOK ve olmamalı: JavaScript tek iş parçacıklı
-    // olduğu için bekçi (setInterval) araya giremez. Araya girebilseydi boş
-    // panele bağlanıp OTHER0001'i "canlı" sayardı.
+  // Observer artık kararlı sohbet paneline (#main) bağlı, mesaj listesine
+  // değil. Sohbet değişince yeniden bağlanmıyor; bunun yerine ekrandaki
+  // mesaj kimlikleri tamamen değiştiği için "sohbet değişti" sinyali
+  // üretiliyor ve hap kapatılıyor.
+  //
+  // Yeni sohbetin eski mesajlarını yaş sınırı eliyor; yeniden tohumlama
+  // yapılmıyor çünkü o sırada gelen gerçek bir mesajı susturma riski var.
+
+  test("yeni sohbetin eski mesajları hap tetiklemez", async () => {
+    window.jevTest.hide();
+
     const newList = simulateChatSwitch();
     appendMessage(
-      { id: "OTHER0001", text: "Yarın saat 19:00'da buluşalım mı?" },
+      {
+        id: "SWITCH0001",
+        text: "Yarın saat 19:00'da buluşalım mı?",
+        ageMs: 20 * 60 * 1000,
+      },
+      newList
+    );
+    await tick();
+
+    assert.equal(pillLabel(), null, "yirmi dakikalık mesaj tetiklememeli");
+  });
+
+  test("yeni sohbette gelen canlı mesaj tetikler", async () => {
+    appendMessage({ id: "SWITCH0002", text: "Yarın saat 19:00'da buluşalım mı?" });
+    await tick();
+
+    assert.equal(pillLabel(), "Takvime Ekle (Yarın 19:00)");
+  });
+
+  test("observer sohbet değişiminde yeniden bağlanmaz", () => {
+    // Yeniden bağlanma, her seferinde ekrandakileri "geçmiş" işaretlediği
+    // için gerçek mesajları susturuyordu.
+    assert.equal(window.jevTest.status().observerBagli, true);
+  });
+
+  test("sohbet değişince eski sohbetin hapı kapanır", async () => {
+    // Önceki testten kalan hap ekranda.
+    assert.notEqual(pillLabel(), null, "önce hap görünmeliydi");
+
+    const newList = simulateChatSwitch();
+    appendMessage(
+      {
+        id: "SWITCH0003",
+        text: "Merhaba",
+        ageMs: 60 * 60 * 1000,
+      },
       newList
     );
 
-    window.jevTest.hide();
-
-    // Bekçi saniyede bir çalışıyor; yeniden bağlanmasını bekliyoruz.
-    await new Promise((resolve) => setTimeout(resolve, 1300));
-
-    assert.equal(
-      pillLabel(),
-      null,
-      "yeni sohbetin ekranda duran mesajı geçmiş sayılmalıydı"
-    );
-
-    // Yeniden bağlandıktan sonra canlı gelen mesaj tetiklemeli.
-    appendMessage({ id: "OTHER0002", text: "Haftaya salı buluşuruz" });
-    await tick();
-
-    // Burada kesin tarih metnini DOĞRULAMIYORUZ. Nedeni: fixture'daki zaman
-    // damgası ("[18:00, 1.12.2026]") makinenin yerel saatiyle yorumlanıyor,
-    // dolayısıyla "haftaya salı"nın hangi güne denk geldiği makinenin saat
-    // dilimine göre bir gün kayabilir. Tarih mantığının kendisi
-    // datetime-tr.test.js'te açık ofsetlerle, saat diliminden bağımsız
-    // olarak test ediliyor. Burada davranışı doğruluyoruz: hap çıktı ve
-    // saatin bilinmediğini söylüyor.
-    const label = pillLabel();
-
-    assert.ok(label?.startsWith("Takvime Ekle ("), `beklenmeyen etiket: ${label}`);
-    assert.ok(label?.includes("saat?"), `saat uyarısı yok: ${label}`);
-  });
-
-  test("sohbet değişince eski sohbetin hapı ekranda kalmaz", async () => {
-    // Önce bir hap göster.
-    appendMessage({ id: "OTHER0003", text: "Yarın 20:00'da buluşalım mı?" });
-    await tick();
-    assert.notEqual(pillLabel(), null, "önce hap görünmeliydi");
-
-    // Sonra sohbeti değiştir.
-    simulateChatSwitch();
-
+    // Bekçi saniyede bir çalışıyor; kimlik kümesi kesişimini orada görüyor.
     await new Promise((resolve) => setTimeout(resolve, 1300));
 
     assert.equal(pillLabel(), null, "hap sohbet değişince kapanmalıydı");

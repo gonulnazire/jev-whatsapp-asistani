@@ -25,6 +25,7 @@ import * as jevClassifier from "../intent/jev-classifier.js";
 import { showPill, hidePill, formatPillLabel } from "./pill-bar.js";
 import { prefilter } from "./prefilter.js";
 import {
+  findChatPanel,
   findComposerFooter,
   findMessageInput,
   findMessageList,
@@ -44,7 +45,7 @@ import {
   downloadIcs,
 } from "../actions/calendar.js";
 
-const VERSION = "0.5.1";
+const VERSION = "0.5.2";
 
 /**
  * Service worker'dan alınan ayar özeti (API anahtarı İÇERMEZ).
@@ -92,6 +93,14 @@ const processed = createProcessedTracker();
  * zaten 15 saniyelik, o mesaj için artık "anlık eylem" sayılmaz.
  */
 const MAX_MESSAGE_AGE_MS = 5 * 60 * 1000;
+
+/**
+ * Şu anda ekranda duran mesaj kimlikleri.
+ *
+ * Sohbet değişimini anlamak için: sohbet değiştiğinde bu kümeyle yeni küme
+ * hiç kesişmez. Yalnızca kimlikler tutuluyor, kişisel veri yok.
+ */
+let renderedIds = new Set();
 
 const watcher = {
   /** @type {MutationObserver|null} */
@@ -224,39 +233,66 @@ function onMutations(mutations) {
  * mesajlar "canlı gelen" değil. Bu olmadan sayfa her yenilendiğinde eski bir
  * buluşma mesajı hap tetiklerdi (CLAUDE.md veri akışı madde 2).
  */
-function attachObserver(list) {
-  const isChatSwitch = watcher.target !== null;
-
+function attachObserver(panel) {
   watcher.observer?.disconnect();
-
-  // Sohbet değiştiyse eski sohbete ait hap ekranda kalmasın.
-  if (isChatSwitch) hidePill("sohbet değişti");
 
   // Kimlikleri readMessage ile DEĞİL readMessageId ile okuyoruz.
   // readMessage metni olmayan mesajlarda null döner; sanallaştırılmış
   // satırların, görsellerin ve sticker'ların metni yok. Onları işaretlemeden
   // bırakırsak, kullanıcı yukarı kaydırıp satırlar dolduğunda observer
   // hepsini "yeni gelen mesaj" sanar.
-  const historyIds = findMessageElements(list).map(readMessageId).filter(Boolean);
-
-  // Dikkat: tracker SIFIRLANMIYOR. Sohbetler arası geçişte eski kimlikleri
-  // tutmak, WhatsApp paneli kısa süreli yeniden oluşturduğunda aynı mesaj
-  // için ikinci bir hap çıkmasını engelliyor. Bellek, izleyicinin kendi
-  // üst sınırıyla (500 kimlik) zaten sınırlı.
+  const historyIds = findMessageElements(panel).map(readMessageId).filter(Boolean);
   processed.seed(historyIds);
+  renderedIds = new Set(historyIds);
 
   const observer = new MutationObserver(onMutations);
-  // subtree: true şart — yeni mesaj, listenin doğrudan çocuğu olarak değil,
-  // bir satır sarmalayıcısının içinde eklenebiliyor.
-  observer.observe(list, { childList: true, subtree: true });
+  // subtree: true şart — yeni mesaj, panelin doğrudan çocuğu olarak değil,
+  // birkaç kat içeride eklenir.
+  observer.observe(panel, { childList: true, subtree: true });
 
   watcher.observer = observer;
-  watcher.target = list;
+  watcher.target = panel;
 
   console.log(
-    `[Jev] Observer ${isChatSwitch ? "yeniden " : ""}bağlandı. ` +
-      `${historyIds.length} geçmiş mesaj işaretlendi (sınıflandırılmayacak).`
+    `[Jev] Observer bağlandı. ${historyIds.length} geçmiş mesaj işaretlendi ` +
+      "(sınıflandırılmayacak)."
   );
+}
+
+/**
+ * Sohbet değişimini ekrandaki mesaj kimliklerinden anlar.
+ *
+ * Neden kimlik kümesi: sohbet değiştiğinde ekrandaki mesajların TAMAMI
+ * değişir, yani önceki kümeyle kesişim sıfırlanır. Bu, sohbetin kim olduğunu
+ * hiç öğrenmeden çalışan bir sinyal — kişi adı, numara ya da sohbet adı
+ * okunmuyor.
+ *
+ * Yalnızca hapı kapatmak için kullanılıyor; yeniden tohumlama YAPILMIYOR.
+ * Tohumlama burada yapılsaydı, o anda gelmiş ama henüz işlenmemiş bir mesajı
+ * "geçmiş" sayma riski doğardı. Yeni sohbetin eski mesajlarını zaten yaş
+ * sınırı eliyor.
+ */
+function detectChatChange(panel) {
+  const current = new Set(
+    findMessageElements(panel).map(readMessageId).filter(Boolean)
+  );
+
+  if (renderedIds.size > 0 && current.size > 0) {
+    let shares = false;
+    for (const id of current) {
+      if (renderedIds.has(id)) {
+        shares = true;
+        break;
+      }
+    }
+
+    if (!shares) {
+      console.debug("[Jev] Sohbet değişti; hap kapatılıyor.");
+      hidePill("sohbet değişti");
+    }
+  }
+
+  renderedIds = current;
 }
 
 /**
@@ -266,24 +302,37 @@ function attachObserver(list) {
  * ucuz ve sessiz olmak zorunda: tek querySelector ve bir kimlik karşılaştırması.
  */
 function syncObserver() {
-  const list = findMessageList();
+  // Observer SOHBET PANELİNE bağlanıyor, mesaj listesine değil.
+  //
+  // Neden: mesaj listesi kapsayıcısı WhatsApp'ın kendi yeniden çizimleri
+  // sırasında değişiyor ve satır sayısı anlık olarak 26'dan 6'ya düşebiliyor.
+  // Oraya bağlanmak, saniyede bir yeniden bağlanmak demekti — ve her
+  // yeniden bağlanma ekrandaki mesajları "geçmiş" diye işaretlediği için
+  // o sırada gelen gerçek mesajlar susturuluyordu. Gerçek tarayıcıda tam
+  // olarak bu yaşandı.
+  //
+  // #main kararlı: sohbet değişse de aynı düğüm kalıyor. CLAUDE.md'nin
+  // "observer yalnızca sohbet paneline bağlanır" kuralının da birebir
+  // karşılığı bu.
+  const panel = findChatPanel();
 
-  if (!list) {
-    // Açık sohbet yok (ör. kullanıcı sohbet listesinde). İzlenecek bir şey
-    // olmadığı için observer'ı söküyoruz.
+  if (!panel) {
     if (watcher.observer) {
       watcher.observer.disconnect();
       watcher.observer = null;
       watcher.target = null;
+      renderedIds = new Set();
       console.debug("[Jev] Açık sohbet yok; observer söküldü.");
     }
     return;
   }
 
-  // Zaten doğru düğüme bağlıyız: yapacak bir şey yok.
-  if (watcher.target === list && list.isConnected) return;
+  if (watcher.target !== panel || !panel.isConnected) {
+    attachObserver(panel);
+    return;
+  }
 
-  attachObserver(list);
+  detectChatChange(panel);
 }
 
 function startWatchdog() {
@@ -308,6 +357,7 @@ export function stop() {
   watcher.observer?.disconnect();
   watcher.observer = null;
   watcher.target = null;
+  renderedIds = new Set();
 
   // Hapın kendi zamanlayıcısını ve dinleyicilerini de söküyor.
   hidePill("eklenti durduruldu");

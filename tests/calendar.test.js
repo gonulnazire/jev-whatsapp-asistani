@@ -13,6 +13,7 @@ import {
   buildEvent,
   buildGoogleCalendarUrl,
   buildIcsContent,
+  openInGoogleCalendar,
 } from "../src/actions/calendar.js";
 
 /** Salı, 1 Aralık 2026, 10:00 İstanbul. */
@@ -254,5 +255,79 @@ describe("buildIcsContent", () => {
     const ics = buildIcsContent({ ...event, location: null }, options);
 
     assert.ok(!ics.includes("LOCATION:"));
+  });
+});
+
+describe("openInGoogleCalendar", () => {
+  // Gerçek tarayıcıda şu görüldü: sekme AÇILDI ama .ics de indi.
+  // Nedeni window.open'ın "noopener" verildiğinde HTML standardı gereği
+  // her zaman null döndürmesi — kod bunu "açılamadı" sanıp yedeğe düşüyordu.
+
+  const event = {
+    title: "Buluşma",
+    location: null,
+    start: Date.parse("2026-12-02T19:00:00+03:00"),
+    end: Date.parse("2026-12-02T20:00:00+03:00"),
+    allDay: false,
+  };
+
+  /** window.open'ı taklit eder, çağrı argümanlarını kaydeder. */
+  function stubWindow(returnValue) {
+    const calls = [];
+    globalThis.window = {
+      open: (...args) => {
+        calls.push(args);
+        return returnValue;
+      },
+    };
+    return calls;
+  }
+
+  test("açılan sekmede google yolunu bildirir", () => {
+    stubWindow({});
+
+    assert.equal(openInGoogleCalendar(event), "google");
+  });
+
+  test("window.open'a noopener VERİLMEZ", () => {
+    // Verilirse dönüş değeri hep null olur ve başarı ayırt edilemez.
+    const calls = stubWindow({});
+
+    openInGoogleCalendar(event);
+
+    const features = String(calls[0][2] ?? "");
+    assert.ok(
+      !features.includes("noopener"),
+      `noopener verilirse açılış asla algılanamaz: "${features}"`
+    );
+  });
+
+  test("doğru adresi yeni sekmede açar", () => {
+    const calls = stubWindow({});
+
+    openInGoogleCalendar(event);
+
+    assert.ok(calls[0][0].startsWith("https://calendar.google.com/calendar/render"));
+    assert.equal(calls[0][1], "_blank");
+  });
+
+  test("gerçekten açılamazsa .ics yedeğine düşer", () => {
+    stubWindow(null);
+
+    const downloads = [];
+    globalThis.document = {
+      createElement: () => ({ click: () => downloads.push(true), style: {} }),
+    };
+    // URL sınıfının kendisini EZMİYORUZ: buildGoogleCalendarUrl ona muhtaç.
+    // Yalnızca nesne URL'si üreten iki yöntemi ekliyoruz.
+    URL.createObjectURL = () => "blob:deneme";
+    URL.revokeObjectURL = () => {};
+
+    assert.equal(openInGoogleCalendar(event), "ics");
+    assert.equal(downloads.length, 1, ".ics indirilmeliydi");
+
+    delete globalThis.document;
+    // URL yardımcıları bilerek silinmiyor: downloadIcs nesne URL'sini bir
+    // saniye sonra serbest bırakıyor ve o çağrı test bittikten sonra geliyor.
   });
 });
