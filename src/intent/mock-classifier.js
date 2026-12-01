@@ -128,13 +128,24 @@ const HOUR_AFTER_SAAT_REGEX = /saat\s*([01]?\d|2[0-3])(?![\p{N}])/gu;
 const HOUR_WITH_SUFFIX_REGEX =
   /(?<![\p{L}\p{N}])([01]?\d|2[0-3])\s*['’]?\s*(?:de|da|te|ta)(?![\p{L}])/gu;
 
+// --- Paylaşılan ipucu sözlüğü -------------------------------------------
+//
+// Aşağıdaki dört fonksiyon dışa açık çünkü content/prefilter.js de onları
+// kullanıyor. Bu bilinçli: ön filtre ile sınıflandırıcının AYNI sözlüğü
+// paylaşması, ön filtrenin sınıflandırıcıdan dar kalmasını imkânsız kılıyor.
+// İki ayrı liste tutsaydık birini güncelleyip diğerini unutmak, eklentinin
+// algılayabileceği mesajları sessizce kaçırması demek olurdu.
+// (tests/prefilter.test.js içindeki "DEĞİŞMEZ KURAL" bloğu bunu doğruluyor.)
+//
+// Bu fonksiyonları daraltmadan önce o testlere bakın.
+
 /**
  * Metni Türkçe kurallarına göre küçük harfe çevirir.
  *
  * toLowerCase() yerine toLocaleLowerCase("tr") şart: varsayılan dönüşüm
  * "I" harfini "i" yapar, oysa Türkçede "YARIN" → "yarın" olmalı.
  */
-function normalize(text) {
+export function normalizeText(text) {
   return String(text ?? "").toLocaleLowerCase("tr");
 }
 
@@ -175,7 +186,7 @@ function createClaimList() {
 }
 
 /** Saat ipuçlarını, metindeki konumlarına göre sıralı ve tekrarsız döndürür. */
-function extractTimeHints(text) {
+export function extractTimeHints(text) {
   const list = createClaimList();
 
   // 1) En belirgin biçim: tam saat. Nokta ile yazılmışsa iki nokta üst üste
@@ -206,7 +217,7 @@ function extractTimeHints(text) {
 }
 
 /** Tarih ipuçlarını konum sırasıyla, tekrarsız döndürür. */
-function extractDateHints(text) {
+export function extractDateHints(text) {
   const list = createClaimList();
 
   for (const [hint, regex] of DATE_HINT_REGEXES) {
@@ -218,7 +229,7 @@ function extractDateHints(text) {
   return dedupeByPosition(list.matches);
 }
 
-function hasMeetingCue(text) {
+export function hasMeetingCue(text) {
   return MEETING_CUE_REGEXES.some((regex) => {
     // Global regex'ler lastIndex taşır; her çağrıda sıfırlıyoruz.
     regex.lastIndex = 0;
@@ -235,7 +246,7 @@ function hasMeetingCue(text) {
  * @returns {Classification}
  */
 export function classify(message) {
-  const text = normalize(message?.text);
+  const text = normalizeText(message?.text);
 
   const dateHints = extractDateHints(text);
   const timeHints = extractTimeHints(text);

@@ -10,8 +10,8 @@
 // Jev kullanılabilirse jev-classifier (service worker'a sorar), değilse mock.
 // Bu seçim dışında akışın hiçbir yeri sınıflandırıcıyı bilmiyor.
 //
-// Eksik olan tek halka ön filtre (prefilter.js): Jev şeması yazılıp gerçek
-// ağ isteği devreye girdiğinde, isteğin hemen önüne eklenecek.
+// Ön filtre (prefilter.js) boru hattının en başında: ipucu taşımayan mesaj
+// cihazdan hiç çıkmaz.
 
 import {
   classify,
@@ -23,6 +23,7 @@ import {
 } from "../intent/classifier.js";
 import * as jevClassifier from "../intent/jev-classifier.js";
 import { showPill, hidePill, formatPillLabel } from "./pill-bar.js";
+import { prefilter } from "./prefilter.js";
 import {
   findComposerFooter,
   findMessageInput,
@@ -92,6 +93,20 @@ const watcher = {
  * @returns {Promise<boolean>} Hap gösterildi mi
  */
 export async function handleIncomingMessage(message) {
+  // ── GİZLİLİK KAPISI ──────────────────────────────────────────────────
+  // Ön filtre boru hattının İLK adımı ve bilerek burada, observer yolunda
+  // değil. Nedeni: jevTest.try() gibi başka bir çağrı yolu filtreyi
+  // atlayamasın. Buradan geçmeyen bir mesaj cihazdan hiç çıkmaz
+  // (CLAUDE.md kural 4, veri akışı madde 3).
+  const gate = prefilter(message);
+
+  if (!gate.pass) {
+    console.debug("[Jev] Ön filtre durdurdu; mesaj cihazdan çıkmadı.");
+    return false;
+  }
+
+  console.debug(`[Jev] Ön filtre geçti (${gate.matched.join(", ")}).`);
+
   const result = await classify(message);
 
   // CLAUDE.md veri akışı madde 5: eşiğin altında HİÇBİR ŞEY gösterilmez.
@@ -313,6 +328,8 @@ function installTestTrigger() {
   const api = {
     /** Verilen metni tüm boru hattından geçirir (observer'ı atlar). */
     try: (text) => handleIncomingMessage(asMessage(text)),
+    /** Ön filtrenin bu mesajı geçirip geçirmeyeceğini gösterir. */
+    prefilter: (text) => prefilter(asMessage(text)),
     /** Sınıflandırma sonucunu hap göstermeden görmek için. */
     classify: (text) => classify(asMessage(text)),
     /** Çözümlenen takvim etkinliğini görmek için. */

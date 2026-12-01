@@ -35,6 +35,14 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 20));
 /** Content script'in chrome.runtime.onMessage dinleyicileri. */
 const contentScriptListeners = [];
 
+/**
+ * Content script'in service worker'a gönderdiği her mesaj.
+ *
+ * Ön filtrenin gizlilik kapısı olarak çalıştığını doğrulamanın tek yolu bu:
+ * durdurulan bir mesaj için BURAYA hiçbir kayıt düşmemeli.
+ */
+const sentToServiceWorker = [];
+
 /** Service worker'ın content script'e mesaj göndermesini taklit eder. */
 function sendToContentScript(message) {
   for (const listener of contentScriptListeners) listener(message);
@@ -117,6 +125,8 @@ before(async () => {
     runtime: {
       getURL: (resource) => `chrome-extension://test/${resource}`,
       sendMessage: async (message) => {
+        sentToServiceWorker.push(message);
+
         if (message?.type === "GET_PUBLIC_SETTINGS") {
           return {
             ok: true,
@@ -482,5 +492,78 @@ describe("boru hattı: ayarlar", () => {
     await tick();
 
     assert.equal(window.jevTest.status().siniflandirici, "jev");
+  });
+});
+
+describe("boru hattı: ön filtre gizlilik kapısı", () => {
+  // CLAUDE.md kural 4: ipucu taşımayan mesajlar cihazdan HİÇ çıkmaz.
+  //
+  // Bunu kanıtlamanın tek yolu, content script'in service worker'a
+  // gönderdiği mesajları saymak. Önceki blok Jev sınıflandırıcısını etkin
+  // bıraktı, yani sınıflandırma artık service worker'dan geçiyor —
+  // tam olarak test etmek istediğimiz durum.
+
+  test("önce: sınıflandırma gerçekten service worker'dan geçiyor", () => {
+    assert.equal(window.jevTest.status().siniflandirici, "jev");
+  });
+
+  test("nötr mesaj service worker'a HİÇ gönderilmez", async () => {
+    window.jevTest.hide();
+    sentToServiceWorker.length = 0;
+
+    appendMessage({ id: "PF0001", text: "Tamam, teşekkürler" });
+    await tick();
+
+    const classifyCalls = sentToServiceWorker.filter((m) => m.type === "CLASSIFY");
+
+    assert.deepEqual(classifyCalls, [], "nötr mesaj cihazdan çıktı");
+    assert.equal(pillLabel(), null);
+  });
+
+  test("gündelik sohbet de gönderilmez", async () => {
+    sentToServiceWorker.length = 0;
+
+    appendMessage({
+      id: "PF0002",
+      text: "Dün izlediğim film çok güzeldi, sana da öneririm",
+    });
+    await tick();
+
+    assert.deepEqual(
+      sentToServiceWorker.filter((m) => m.type === "CLASSIFY"),
+      []
+    );
+  });
+
+  test("buluşma mesajı gönderilir, ama yalnızca izin verilen alanlarla", async () => {
+    sentToServiceWorker.length = 0;
+
+    appendMessage({ id: "PF0003", text: "Yarın saat 19:00'da buluşalım mı?" });
+    await tick();
+
+    const classifyCalls = sentToServiceWorker.filter((m) => m.type === "CLASSIFY");
+
+    assert.equal(classifyCalls.length, 1, "buluşma mesajı gönderilmeliydi");
+    assert.deepEqual(
+      Object.keys(classifyCalls[0].message).sort(),
+      ["locale", "sentAt", "text"],
+      "izin verilmeyen alan gönderildi"
+    );
+  });
+
+  test("gönderilen veride gönderen adı ya da mesaj kimliği yok", async () => {
+    sentToServiceWorker.length = 0;
+
+    appendMessage({ id: "PF0004", text: "Yarın 20:00'da buluşalım mı?" });
+    await tick();
+
+    const serialized = JSON.stringify(
+      sentToServiceWorker.filter((m) => m.type === "CLASSIFY")
+    );
+
+    // Fixture'daki gönderen adı ve mesaj kimliği.
+    assert.ok(!serialized.includes("Ahmet"), `gönderen adı sızdı: ${serialized}`);
+    assert.ok(!serialized.includes("PF0004"), `mesaj kimliği sızdı: ${serialized}`);
+    assert.ok(!serialized.includes("905551112233"), `numara sızdı: ${serialized}`);
   });
 });
