@@ -32,6 +32,14 @@ let window;
 /** MutationObserver geri çağrıları microtask; bir tur beklemek gerekiyor. */
 const tick = () => new Promise((resolve) => setTimeout(resolve, 20));
 
+/** Content script'in chrome.runtime.onMessage dinleyicileri. */
+const contentScriptListeners = [];
+
+/** Service worker'ın content script'e mesaj göndermesini taklit eder. */
+function sendToContentScript(message) {
+  for (const listener of contentScriptListeners) listener(message);
+}
+
 /**
  * Mesaj listesine yeni bir mesaj ekler — WhatsApp'ın canlı mesaj eklemesini
  * taklit ediyor. innerHTML yerine düğüm düğüm kuruyoruz ki gerçek DOM
@@ -100,11 +108,30 @@ before(async () => {
   globalThis.AbortController = window.AbortController;
   globalThis.AbortSignal = window.AbortSignal;
 
-  // chrome API'sinin yalnızca gerçekten kullanılan iki parçası.
+  // chrome API'sinin gerçekten kullanılan parçaları.
+  //
+  // onMessage'ı da taklit ediyoruz: service worker ayar değişikliğini content
+  // script'e böyle bildiriyor ve options sayfasının anahtarlarının işe
+  // yaradığını ancak bu yolu çalıştırarak doğrulayabiliriz.
   globalThis.chrome = {
     runtime: {
       getURL: (resource) => `chrome-extension://test/${resource}`,
-      sendMessage: async () => ({ type: "PONG" }),
+      sendMessage: async (message) => {
+        if (message?.type === "GET_PUBLIC_SETTINGS") {
+          return {
+            ok: true,
+            settings: {
+              extensionEnabled: true,
+              jevEnabled: false,
+              jevUsable: false,
+            },
+          };
+        }
+        return { ok: true, type: "PONG" };
+      },
+      onMessage: {
+        addListener: (listener) => contentScriptListeners.push(listener),
+      },
     },
   };
 
@@ -391,5 +418,69 @@ describe("boru hattı: hapın yeri", () => {
     // bizim eklediğimiz hiçbir öznitelik taşımıyor.
     assert.equal(input.textContent, "");
     assert.equal(input.getAttribute("data-jev"), null);
+  });
+});
+
+describe("boru hattı: ayarlar", () => {
+  // Options sayfasındaki anahtarların gerçekten bir işe yaradığını
+  // doğruluyoruz. Yol şu: options → service worker → SETTINGS_CHANGED
+  // mesajı → content script. Burada son halkayı çalıştırıyoruz.
+  //
+  // Bu describe bloğu dosyanın SONUNDA olmalı: eklentiyi kapatıp açıyor,
+  // yani kendinden sonraki testlerin durumunu etkileyebilirdi.
+
+  test("başlangıçta service worker'dan alınan ayarlar uygulanır", () => {
+    assert.deepEqual(window.jevTest.settings(), {
+      extensionEnabled: true,
+      jevEnabled: false,
+      jevUsable: false,
+    });
+  });
+
+  test("Jev kullanılabilir değilken yerel mock seçilir", () => {
+    // Jev kapalı → hiçbir ağ isteği yapılmamalı, mock çalışmalı.
+    assert.equal(window.jevTest.status().siniflandirici, "mock");
+  });
+
+  test("eklenti kapatılınca yeni mesajlar işlenmez", async () => {
+    window.jevTest.hide();
+
+    sendToContentScript({
+      type: "SETTINGS_CHANGED",
+      settings: { extensionEnabled: false, jevEnabled: false, jevUsable: false },
+    });
+
+    assert.equal(window.jevTest.status().observerBagli, false, "observer sökülmeliydi");
+
+    appendMessage({ id: "OFF0001", text: "Yarın saat 19:00'da buluşalım mı?" });
+    await tick();
+
+    assert.equal(pillLabel(), null, "eklenti kapalıyken hap çıkmamalı");
+  });
+
+  test("eklenti yeniden açılınca işlemeye devam eder", async () => {
+    sendToContentScript({
+      type: "SETTINGS_CHANGED",
+      settings: { extensionEnabled: true, jevEnabled: false, jevUsable: false },
+    });
+    await tick();
+
+    assert.equal(window.jevTest.status().observerBagli, true);
+
+    // Kapalıyken gelen OFF0001 artık "geçmiş" sayıldı; yeni mesaj tetikler.
+    appendMessage({ id: "ON0001", text: "Yarın saat 19:00'da buluşalım mı?" });
+    await tick();
+
+    assert.equal(pillLabel(), "Takvime Ekle (Yarın 19:00)");
+  });
+
+  test("Jev kullanılabilir olunca jev sınıflandırıcıya geçilir", async () => {
+    sendToContentScript({
+      type: "SETTINGS_CHANGED",
+      settings: { extensionEnabled: true, jevEnabled: true, jevUsable: true },
+    });
+    await tick();
+
+    assert.equal(window.jevTest.status().siniflandirici, "jev");
   });
 });

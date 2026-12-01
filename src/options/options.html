@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <title>Jev WhatsApp Buluşma Asistanı — Ayarlar</title>
+    <!--
+      Stil neden burada gömülü: options sayfası tek bir sayfa ve dışarıdan
+      hiçbir şey yüklemiyor. Script ise ayrı dosyada olmak ZORUNDA —
+      Manifest V3 satır içi JavaScript'i yasaklıyor.
+    -->
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #ffffff;
+        --fg: #111b21;
+        --muted: #54656f;
+        --line: #d1d7db;
+        --accent: #00a884;
+        --warn-bg: #fff4e5;
+        --warn-fg: #7a4e00;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #111b21;
+          --fg: #e9edef;
+          --muted: #8696a0;
+          --line: #2a3942;
+          --warn-bg: #2d2415;
+          --warn-fg: #f0c674;
+        }
+      }
+
+      body {
+        margin: 0 auto;
+        padding: 32px 24px 64px;
+        max-width: 640px;
+        background: var(--bg);
+        color: var(--fg);
+        font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+        font-size: 14px;
+        line-height: 1.55;
+      }
+
+      h1 {
+        margin: 0 0 4px;
+        font-size: 20px;
+      }
+
+      h2 {
+        margin: 32px 0 8px;
+        padding-top: 20px;
+        border-top: 1px solid var(--line);
+        font-size: 15px;
+      }
+
+      p.lead {
+        margin: 0 0 8px;
+        color: var(--muted);
+      }
+
+      .row {
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+        margin: 14px 0;
+      }
+
+      .row input[type="checkbox"] {
+        margin: 3px 0 0;
+        width: 16px;
+        height: 16px;
+        accent-color: var(--accent);
+        flex: none;
+      }
+
+      .row label {
+        font-weight: 500;
+      }
+
+      .hint {
+        margin: 2px 0 0;
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      label.field {
+        display: block;
+        margin: 16px 0 4px;
+        font-weight: 500;
+      }
+
+      input[type="url"],
+      input[type="password"] {
+        box-sizing: border-box;
+        width: 100%;
+        padding: 8px 10px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: var(--bg);
+        color: var(--fg);
+        font: inherit;
+        font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+        font-size: 13px;
+      }
+
+      input:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+
+      .buttons {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        margin-top: 16px;
+      }
+
+      button {
+        padding: 8px 14px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: var(--bg);
+        color: var(--fg);
+        font: inherit;
+        font-weight: 500;
+        cursor: pointer;
+      }
+
+      button.primary {
+        border-color: var(--accent);
+        background: var(--accent);
+        color: #ffffff;
+      }
+
+      button:hover {
+        filter: brightness(0.96);
+      }
+
+      button:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      #status {
+        margin: 14px 0 0;
+        min-height: 20px;
+        font-size: 13px;
+      }
+
+      #status[data-kind="error"] {
+        color: #c0392b;
+      }
+
+      #status[data-kind="ok"] {
+        color: var(--accent);
+      }
+
+      .notice {
+        margin: 16px 0 0;
+        padding: 12px 14px;
+        border-radius: 8px;
+        background: var(--warn-bg);
+        color: var(--warn-fg);
+        font-size: 13px;
+      }
+
+      .state {
+        display: inline-block;
+        padding: 1px 8px;
+        border-radius: 999px;
+        background: var(--line);
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      dl.privacy {
+        margin: 8px 0 0;
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      dl.privacy dt {
+        margin-top: 8px;
+        font-weight: 600;
+        color: var(--fg);
+      }
+
+      dl.privacy dd {
+        margin: 2px 0 0;
+      }
+
+      code {
+        padding: 1px 4px;
+        border-radius: 4px;
+        background: var(--line);
+        font-size: 12px;
+      }
+    </style>
+  </head>
+
+  <body>
+    <h1>Jev WhatsApp Buluşma Asistanı</h1>
+    <p class="lead">Kişisel kullanım için. Ayarlar yalnızca bu tarayıcıda saklanır.</p>
+
+    <h2>Eklenti</h2>
+
+    <div class="row">
+      <input type="checkbox" id="extensionEnabled" />
+      <div>
+        <label for="extensionEnabled">Eklenti etkin</label>
+        <p class="hint">
+          Kapatırsan WhatsApp sayfasında hiçbir mesaj okunmaz ve hap gösterilmez.
+        </p>
+      </div>
+    </div>
+
+    <h2>Jev analizi</h2>
+
+    <div class="row">
+      <input type="checkbox" id="jevEnabled" />
+      <div>
+        <label for="jevEnabled">Jev analizini aç</label>
+        <p class="hint">
+          <strong>Kapalıyken eklenti hiçbir ağ isteği yapmaz</strong> ve yalnızca
+          cihazdaki yerel sınıflandırıcıyla çalışır. Açmak için aşağıdaki uç nokta
+          ve anahtarın girilmiş olması gerekir.
+        </p>
+      </div>
+    </div>
+
+    <div class="notice" id="schemaNotice">
+      <strong>Henüz hazır değil.</strong> Jev API belgeleri (uç nokta, kimlik
+      doğrulama, <code>state</code>/<code>questions</code> şeması) elimizde
+      olmadığı için istek biçimi yazılamadı. Bu anahtarı açsan bile çağrı
+      <code>JevSchemaUnknownError</code> ile başarısız olur ve eklenti sessizce
+      yerel sınıflandırıcıya düşer — yani bir şey bozulmaz, sadece Jev
+      kullanılmaz.
+    </div>
+
+    <label class="field" for="jevEndpoint">Jev uç noktası</label>
+    <input
+      type="url"
+      id="jevEndpoint"
+      placeholder="https://api.ornek.com/v1/ask"
+      spellcheck="false"
+      autocomplete="off"
+    />
+    <p class="hint">
+      <code>https://</code> olmak zorunda. Kaydettiğinde tarayıcı yalnızca bu
+      alan adı için izin isteyecek.
+      İzin durumu: <span class="state" id="permissionState">bilinmiyor</span>
+    </p>
+
+    <label class="field" for="jevApiKey">Jev API anahtarı</label>
+    <input
+      type="password"
+      id="jevApiKey"
+      placeholder="Kayıtlı anahtar gösterilmez"
+      spellcheck="false"
+      autocomplete="off"
+    />
+    <p class="hint">
+      Durum: <span class="state" id="keyState">kayıtlı değil</span> — Anahtar
+      yalnızca bu tarayıcının yerel deposunda tutulur, kaynak koda yazılmaz ve
+      WhatsApp sayfasına hiç inmez. Güvenlik gereği kaydedilen anahtar bir daha
+      gösterilmez; değiştirmek için yenisini yaz.
+    </p>
+
+    <div class="buttons">
+      <button type="button" class="primary" id="save">Kaydet</button>
+      <button type="button" id="clearKey">Anahtarı sil</button>
+    </div>
+
+    <p id="status" role="status" aria-live="polite"></p>
+
+    <h2>Gizlilik</h2>
+
+    <dl class="privacy">
+      <dt>Jev'e ne gönderilir</dt>
+      <dd>
+        Yalnızca mesaj metni, gönderilme zamanı ve dil (<code>tr-TR</code>).
+        Gönderen adı, telefon numarası ve sohbet adı <strong>asla</strong>
+        gönderilmez.
+      </dd>
+
+      <dt>Ne zaman gönderilir</dt>
+      <dd>
+        Mesaj önce cihazda yerel bir ön filtreden geçer. Tarih, saat ya da
+        buluşma ipucu taşımayan mesajlar cihazdan hiç çıkmaz.
+      </dd>
+
+      <dt>Ne saklanır</dt>
+      <dd>
+        Mesaj metinleri hiçbir yere kaydedilmez. Yalnızca işlenmiş mesaj
+        kimlikleri, sekme açık olduğu sürece bellekte tutulur ve sayfa
+        yenilenince silinir.
+      </dd>
+
+      <dt>Takvime ne yazılır</dt>
+      <dd>
+        Kısa ve nötr bir başlık (ör. <code>Buluşma: Kadıköy</code>), tarih ve
+        saat. Mesajın metni takvim bağlantısına da konmaz.
+      </dd>
+    </dl>
+
+    <script src="options.js" type="module"></script>
+  </body>
+</html>

@@ -3,18 +3,25 @@
 // Sorumluluğu (CLAUDE.md mimarisi): WhatsApp DOM'unu izlemek, gelen mesajı
 // okumak, yerel ön filtreyi çalıştırmak ve hap çubuğunu çizmek.
 //
-// Aşama 2 itibarıyla boru hattı tam:
-//   MutationObserver → message-reader → classifier (mock) → eşik → pill-bar
-// Eksik olan tek halka ön filtre (prefilter.js); o ancak ağ isteği devreye
-// girdiğinde (Aşama 4) bir işe yarayacak, çünkü şu an mock zaten yerelde
-// çalışıyor ve cihazdan hiçbir veri çıkmıyor.
+// Boru hattı:
+//   MutationObserver → message-reader → classifier → eşik → pill-bar → calendar
+//
+// Hangi sınıflandırıcının çalıştığına ayarlara bakarak karar veriliyor:
+// Jev kullanılabilirse jev-classifier (service worker'a sorar), değilse mock.
+// Bu seçim dışında akışın hiçbir yeri sınıflandırıcıyı bilmiyor.
+//
+// Eksik olan tek halka ön filtre (prefilter.js): Jev şeması yazılıp gerçek
+// ağ isteği devreye girdiğinde, isteğin hemen önüne eklenecek.
 
 import {
   classify,
   isActionable,
   activeClassifierName,
+  useClassifier,
+  resetClassifier,
   CONFIDENCE_THRESHOLD,
 } from "../intent/classifier.js";
+import * as jevClassifier from "../intent/jev-classifier.js";
 import { showPill, hidePill, formatPillLabel } from "./pill-bar.js";
 import {
   findComposerFooter,
@@ -34,7 +41,20 @@ import {
   downloadIcs,
 } from "../actions/calendar.js";
 
-const VERSION = "0.3.0";
+const VERSION = "0.4.0";
+
+/**
+ * Service worker'dan alınan ayar özeti (API anahtarı İÇERMEZ).
+ *
+ * Content script chrome.storage'a hiç dokunmuyor; ayarları yalnızca mesajla
+ * alıyor. Böylece API anahtarının buraya inmemesi kod yapısıyla garanti
+ * (CLAUDE.md kural 5).
+ */
+let settings = {
+  extensionEnabled: true,
+  jevEnabled: false,
+  jevUsable: false,
+};
 
 /**
  * Bekçi (watchdog) aralığı.
@@ -306,6 +326,8 @@ function installTestTrigger() {
     hide: () => hidePill("test"),
     /** Seçicilerin durumunu yazdırır. */
     check: reportSelectorHealth,
+    /** Service worker'dan gelen ayar özetini gösterir (anahtar içermez). */
+    settings: () => ({ ...settings }),
     /** Observer'ın durumunu gösterir. */
     status: () => ({
       observerBagli: watcher.observer !== null,
@@ -335,31 +357,99 @@ function installTestTrigger() {
   );
 }
 
+// --- Ayarlar -------------------------------------------------------------
+
+/**
+ * Ayarları uygular: hangi sınıflandırıcı çalışacak ve eklenti açık mı.
+ *
+ * Sınıflandırıcı seçimi burada, TEK bir yerde yapılıyor. Akışın geri kalanı
+ * classifier.js'in arayüzünü kullanıyor ve arkada kimin olduğunu bilmiyor
+ * (CLAUDE.md Aşama 4: "arayüz kodunda hiçbir şey değişmemeli").
+ */
+function applySettings(next) {
+  settings = { ...settings, ...next };
+
+  if (settings.jevUsable) {
+    useClassifier(jevClassifier);
+  } else {
+    // Jev kapalı, anahtar yok ya da adres geçersiz → yerel mock.
+    // Bu durumda hiçbir ağ isteği yapılmaz (CLAUDE.md kural 4).
+    resetClassifier();
+  }
+
+  if (settings.extensionEnabled) {
+    syncObserver();
+    startWatchdog();
+  } else {
+    // Kapalıyken DOM'u hiç izlemiyoruz: okuma da yok, hap da yok.
+    stop();
+  }
+
+  console.log(
+    `[Jev] Ayarlar uygulandı. eklenti=${settings.extensionEnabled ? "açık" : "kapalı"} ` +
+      `sınıflandırıcı=${activeClassifierName()}` +
+      (settings.jevEnabled && !settings.jevUsable
+        ? " (Jev açık ama kullanılabilir değil: anahtar/adres eksik)"
+        : "")
+  );
+}
+
+/** Service worker'dan ayarları ister. Ulaşılamazsa varsayılanla devam eder. */
+async function loadSettings() {
+  try {
+    const response = await chrome.runtime.sendMessage({
+      type: "GET_PUBLIC_SETTINGS",
+    });
+
+    if (response?.ok && response.settings) return response.settings;
+
+    console.warn("[Jev] Ayarlar okunamadı, varsayılanla devam ediliyor.");
+  } catch (error) {
+    console.warn(
+      "[Jev] Service worker'a ulaşılamadı, varsayılan ayarlarla devam ediliyor:",
+      error?.message ?? error
+    );
+  }
+
+  return null;
+}
+
+/**
+ * Options sayfasındaki değişiklikleri dinler.
+ *
+ * Service worker ayar yazıldığında açık WhatsApp sekmelerine haber veriyor.
+ * Bu bir kolaylık: bildirim ulaşmazsa kullanıcı sayfayı yenilediğinde ayarlar
+ * yine uygulanıyor.
+ */
+function listenForSettingsChanges() {
+  if (!chrome.runtime?.onMessage) return;
+
+  chrome.runtime.onMessage.addListener((message) => {
+    if (message?.type !== "SETTINGS_CHANGED" || !message.settings) return;
+
+    console.log("[Jev] Ayarlar değişti, yeniden uygulanıyor.");
+    applySettings(message.settings);
+  });
+}
+
 export async function start() {
   console.log(
     `[Jev] Content script yüklendi (v${VERSION}). ` +
-      `Aşama 3: takvime ekleme + ${activeClassifierName()} sınıflandırıcı.`
+      `Aşama 4 (kısmi): ayarlar + Jev iskeleti.`
   );
 
   reportSelectorHealth();
   installTestTrigger();
+  listenForSettingsChanges();
 
-  // İlk bağlanma denemesi hemen, sonrası bekçiye bırakılıyor. WhatsApp
-  // açılırken panel henüz hazır olmayabilir; bekçi hazır olunca bağlanacak.
-  syncObserver();
-  startWatchdog();
+  const loaded = await loadSettings();
+
+  // Ayarlar okunamasa bile çalışmaya devam ediyoruz: varsayılan "eklenti
+  // açık, Jev kapalı, mock ile çalış" zaten güvenli taraf.
+  applySettings(loaded ?? {});
 
   console.log(
-    "[Jev] Tanılama: jevTest.status() · jevTest.check() · " +
+    "[Jev] Tanılama: jevTest.status() · jevTest.settings() · jevTest.check() · " +
       "jevTest.try(\"Yarın 19:00'da buluşalım\") · Ctrl+Shift+Y"
   );
-
-  // Service worker kanalının ayakta olduğunu doğruluyoruz. Aşama 4'te Jev
-  // çağrısının tek geçiş yolu bu kanal olacak.
-  try {
-    const response = await chrome.runtime.sendMessage({ type: "PING" });
-    console.debug("[Jev] Service worker yanıtı:", response);
-  } catch (error) {
-    console.error("[Jev] Service worker'a ulaşılamadı:", error);
-  }
 }
