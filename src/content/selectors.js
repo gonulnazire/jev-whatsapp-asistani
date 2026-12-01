@@ -228,15 +228,70 @@ function outlineElement(element, depth = 0, maxDepth = 7) {
   );
 }
 
+/** Teşhis sırasında incelenecek mesaj satırı seçicisi. */
+const DIAGNOSTIC_ROW_SELECTOR = '#main div[role="row"]';
+
+/** Uzun onaltılık kimlikleri kısaltır: data-testid="conv-msg-ABC123..." */
+const maskIds = (value) => value.replace(/[0-9A-F]{8,}/gi, "ID");
+
+/**
+ * Bir mesaj satırının ayırt edici özniteliklerini çıkarır.
+ *
+ * Neden gerekli: WhatsApp sınıf adlarını karartınca (x1n2onr6 gibi) gelen ve
+ * giden mesajı ayıran işaretin nerede durduğu görünmez oluyor. Tüm satırların
+ * parmak izini yan yana koyunca hangi özniteliğin değiştiği ortaya çıkıyor.
+ *
+ * GİZLİLİK: Yalnızca data-testid ve data-icon değerleri okunuyor; bunlar
+ * WhatsApp'ın kendi teknik etiketleri, kullanıcı verisi değil. aria-label
+ * değerleri gönderen adı taşıyabildiği için OKUNMUYOR — yerine yalnızca
+ * "içinde 'siz' geçiyor mu" sorusunun cevabı (boolean) bildiriliyor.
+ */
+function rowSignature(row) {
+  const collect = (attribute) => [
+    ...new Set(
+      Array.from(row.querySelectorAll(`[${attribute}]`))
+        .map((element) => element.getAttribute(attribute))
+        .filter(Boolean)
+        .map(maskIds)
+    ),
+  ].slice(0, 8);
+
+  const idHolder = row.querySelector("[data-id]") ?? row;
+
+  const ariaText = Array.from(row.querySelectorAll("[aria-label]"))
+    .map((element) => element.getAttribute("aria-label") ?? "")
+    .join(" ")
+    .toLocaleLowerCase("tr");
+
+  return {
+    dataId: maskAttributeValue(
+      "data-id",
+      idHolder.getAttribute?.("data-id") ?? ""
+    ),
+    testids: collect("data-testid"),
+    icons: collect("data-icon"),
+    // Yön işareti aria-label içinde olabilir; adı okumadan yalnızca
+    // "Siz" geçip geçmediğine bakıyoruz.
+    ariaSaysSelf: /\bsiz\b/.test(ariaText),
+    ariaLabelCount: row.querySelectorAll("[aria-label]").length,
+    virtualized:
+      row.querySelector("[data-virtualized]")?.getAttribute("data-virtualized") ??
+      null,
+    hasPrePlain: Boolean(row.querySelector("[data-pre-plain-text]")),
+    hasSelectableText: Boolean(row.querySelector("span.selectable-text")),
+    hasCopyableText: Boolean(row.querySelector(".copyable-text")),
+  };
+}
+
 /**
  * DOM teşhis raporu üretir.
  *
- * counts: her hedef için, her aday seçicinin kaç düğüm eşleştirdiği.
- *         Sıfır olan satır, kopan seçiciyi doğrudan gösteriyor.
- * outline: bir mesaj satırının maskelenmiş yapısı.
+ * counts:   her hedef için, her aday seçicinin kaç düğüm eşleştirdiği.
+ *           Sıfır olan satır, kopan seçiciyi doğrudan gösteriyor.
+ * outline:  bir mesaj satırının maskelenmiş yapısı.
+ * rows:     her mesaj satırının parmak izi (yön işaretini bulmak için).
  *
  * @param {ParentNode} [root]
- * @returns {{ counts: Record<string, Record<string, number>>, outline: string }}
  */
 export function describeDom(root = getDefaultRoot()) {
   const counts = {};
@@ -269,8 +324,16 @@ export function describeDom(root = getDefaultRoot()) {
     queryFirst(SELECTORS.messageElement, root) ??
     queryFirst(SELECTORS.messageList, root);
 
+  const rows =
+    root && typeof root.querySelectorAll === "function"
+      ? Array.from(root.querySelectorAll(DIAGNOSTIC_ROW_SELECTOR))
+      : [];
+
   return {
     counts,
+    rowCount: rows.length,
+    // En fazla 20 satır: çıktı okunabilir kalsın.
+    rows: rows.slice(0, 20).map(rowSignature),
     outline: sample ? outlineElement(sample) : "kök bulunamadı",
   };
 }

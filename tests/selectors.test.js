@@ -188,3 +188,50 @@ describe("describeDom: DOM teşhis aracı", () => {
     assert.equal(report.outline, "kök bulunamadı");
   });
 });
+
+describe("describeDom: satır parmak izleri", () => {
+  // Her mesaj satırının ayırt edici özniteliklerini listeler. WhatsApp
+  // sınıf adlarını karartınca yön bilgisinin nerede durduğunu bulmanın
+  // tek yolu bu: tüm satırlara bakıp neyin değiştiğini görmek.
+
+  test("her satır için bir parmak izi üretir", () => {
+    const report = describeDom(loadPanel());
+
+    assert.equal(report.rowCount, 3);
+    assert.equal(report.rows.length, 3);
+  });
+
+  test("parmak izinde metnin ve zaman damgasının varlığı bildirilir", () => {
+    const report = describeDom(loadPanel());
+
+    assert.equal(report.rows[0].hasPrePlain, true);
+    assert.equal(report.rows[0].hasSelectableText, true);
+  });
+
+  test("parmak izi mesaj METNİ içermez", () => {
+    const report = describeDom(loadPanel());
+
+    const serialized = JSON.stringify(report.rows);
+
+    assert.ok(!serialized.includes("Merhaba"), serialized);
+    assert.ok(!serialized.includes("buluşalım"), serialized);
+  });
+
+  test("parmak izi gönderen adını ve numarayı içermez", () => {
+    const report = describeDom(loadPanel());
+
+    const serialized = JSON.stringify(report.rows);
+
+    assert.ok(!serialized.includes("Ahmet"), serialized);
+    assert.ok(!serialized.includes("905551112233"), serialized);
+  });
+
+  test("satır yoksa boş liste döner", () => {
+    const empty = new JSDOM("<div id='main'></div>").window.document;
+
+    const report = describeDom(empty);
+
+    assert.equal(report.rowCount, 0);
+    assert.deepEqual(report.rows, []);
+  });
+});
