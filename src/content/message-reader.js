@@ -280,17 +280,25 @@ function directionFromPreviousRows(node) {
   const row = node.closest(rowSelector());
   if (!row) return null;
 
-  let sibling = row.previousElementSibling;
-  let steps = 0;
+  // Kardeş gezintisi (previousElementSibling) KULLANILMIYOR: gerçek DOM'da
+  // her satır kendi sarmalayıcı div'inin tek çocuğu, yani kardeşi yok.
+  // Bunun yerine belgedeki tüm satırları sırayla alıp konumdan geriye
+  // yürüyoruz — sarmalayıcı olsa da olmasa da çalışır.
+  const rows = queryAllFirst(SELECTORS.messageRow, row.ownerDocument);
+  const index = rows.indexOf(row);
+  if (index <= 0) return null;
 
-  while (sibling && steps < MAX_INHERIT_LOOKBACK) {
-    if (sibling.querySelector?.(VIRTUALIZED_SELECTOR)) return null;
+  const stopAt = Math.max(0, index - MAX_INHERIT_LOOKBACK);
 
-    const tail = directionFromTail(sibling);
+  for (let i = index - 1; i >= stopAt; i -= 1) {
+    const previous = rows[i];
+
+    // Sanallaştırılmış satırın içeriği yüklenmemiş; kuyruğu olup olmadığını
+    // bilemeyiz. Üstünden atlamak yanlış mirasa yol açar.
+    if (previous.querySelector?.(VIRTUALIZED_SELECTOR)) return null;
+
+    const tail = directionFromTail(previous);
     if (tail) return tail;
-
-    sibling = sibling.previousElementSibling;
-    steps += 1;
   }
 
   return null;

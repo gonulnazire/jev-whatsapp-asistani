@@ -23,6 +23,7 @@ import {
   MESSAGE_DIRECTION_CLASSES,
   describeDom,
   sideFromRects,
+  findMessageList,
 } from "../src/content/selectors.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -383,5 +384,73 @@ describe("describeDom: sanallaştırılmış satırları eler", () => {
     assert.equal(report.rows.length, 20);
     assert.equal(report.rows[0].dataId, "M10");
     assert.equal(report.rows[19].dataId, "M29");
+  });
+});
+
+describe("findMessageList: satırları İÇEREN kapsayıcı", () => {
+  // Gerçek WhatsApp DOM'unda her mesaj satırı kendi sarmalayıcı div'i
+  // içinde duruyor. "İçinde satır olan div" diyen bir CSS seçicisi bu
+  // sarmalayıcıların her birini buluyor ve ilkini seçmek observer'ı tek
+  // bir mesaja bağlamak demek — yeni mesajlar kardeş sarmalayıcılara
+  // eklendiği için hiçbiri görülmezdi.
+  //
+  // Bu yüzden kapsayıcı seçiciyle değil, HESAPLANARAK bulunuyor: tüm
+  // satırları içeren en küçük ata.
+
+  function panel(innerHtml) {
+    return new JSDOM(`<div id="main">${innerHtml}</div>`).window.document;
+  }
+
+  const row = (id) => `<div role="row"><div data-id="${id}"></div></div>`;
+  const wrapped = (id) => `<div class="sarmalayici">${row(id)}</div>`;
+
+  test("her satır kendi sarmalayıcısındayken ortak atayı bulur", () => {
+    const document = panel(
+      `<div class="liste">${wrapped("A")}${wrapped("B")}${wrapped("C")}</div>`
+    );
+
+    const list = findMessageList(document);
+
+    assert.equal(list.className, "liste");
+    assert.equal(list.querySelectorAll('div[role="row"]').length, 3);
+  });
+
+  test("satırlar doğrudan kapsayıcıdaysa onu bulur", () => {
+    const document = panel(`<div class="liste">${row("A")}${row("B")}</div>`);
+
+    assert.equal(findMessageList(document).className, "liste");
+  });
+
+  test("tek satırlık sohbette geniş kapsayıcıya düşer", () => {
+    // Tek satır varken sarmalayıcı ile liste ayırt edilemez: ikisi de tüm
+    // satırları içeriyor. Sarmalayıcıya bağlanmaktansa geniş kapsayıcıya
+    // düşmek doğru — biraz gürültülü ama yeni mesajları kaçırmaz.
+    const document = panel(`<div class="liste">${wrapped("A")}</div>`);
+
+    const list = findMessageList(document);
+
+    assert.notEqual(list.className, "sarmalayici", "sarmalayıcıya bağlanmamalı");
+    assert.equal(list.querySelectorAll('div[role="row"]').length, 1);
+  });
+
+  test("hiç satır yoksa seçici zincirine düşer", () => {
+    const document = panel(`<div class="copyable-area"></div>`);
+
+    const list = findMessageList(document);
+
+    assert.ok(list, "bir kapsayıcı dönmeliydi");
+    assert.equal(list.className, "copyable-area");
+  });
+
+  test("kök yoksa null döner", () => {
+    assert.equal(findMessageList(null), null);
+  });
+
+  test("gerçek panel fixture'ında tüm satırları içeren düğümü bulur", () => {
+    const document = loadPanel();
+
+    const list = findMessageList(document);
+
+    assert.equal(list.querySelectorAll('div[role="row"]').length, 6);
   });
 });

@@ -45,9 +45,10 @@ export const SELECTORS = {
   messageList: [
     // Aralık 2026'da role="application" kalktı; geri gelirse diye duruyor.
     '#main div[role="application"]',
-    // Satırların doğrudan ebeveyni. :has() ile "içinde mesaj satırı olan
-    // kapsayıcı" diyoruz; adı değişse de tutar.
-    '#main div:has(> div[role="row"])',
+    // NOT: 'div:has(> div[role="row"])' denendi ve ÇIKARILDI — her satır
+    // kendi sarmalayıcısında olduğu için satır sayısı kadar eşleşiyor.
+    // Kapsayıcı artık findMessageList içinde hesaplanıyor; buradakiler
+    // yalnızca hiç satır bulunamadığında kullanılan yedekler.
     // .copyable-area birden çok düğümle eşleşebiliyor, bu yüzden sonlarda.
     "#main .copyable-area",
     "#main",
@@ -201,8 +202,42 @@ export function findMessageInput(root) {
   return queryFirst(SELECTORS.messageInput, root);
 }
 
-/** Mesajların aktığı listeyi bulur (observer buna bağlanır). */
+/**
+ * Mesajların aktığı listeyi bulur (observer buna bağlanır).
+ *
+ * Neden seçici YETMİYOR: gerçek WhatsApp DOM'unda her mesaj satırı kendi
+ * sarmalayıcı div'i içinde duruyor. "İçinde satır olan div" diyen bir CSS
+ * seçicisi (ör. div:has(> div[role="row"])) bu sarmalayıcıların HER BİRİNİ
+ * buluyor; ilkini seçmek observer'ı tek bir mesaja bağlamak demek olurdu ve
+ * yeni mesajlar kardeş sarmalayıcılara eklendiği için hiçbiri görülmezdi.
+ * Eklenti sessizce çalışmaz, nedeni de anlaşılmazdı.
+ *
+ * Bu yüzden kapsayıcıyı HESAPLIYORUZ: ilk satırdan yukarı çıkıp tüm
+ * satırları içeren en küçük atayı buluyoruz. Sınıf adları ya da öznitelikler
+ * değişse de bu yöntem çalışmaya devam eder.
+ *
+ * Hiç satır yoksa (boş sohbet) seçici zincirine düşülüyor.
+ */
 export function findMessageList(root) {
+  const rows = queryAllFirst(SELECTORS.messageRow, root);
+
+  // En az iki satır gerekiyor: tek satırlık bir sohbette sarmalayıcı ile
+  // liste birbirinden ayırt edilemez (ikisi de "tüm satırları içeriyor").
+  // Böyle bir durumda seçici zincirindeki geniş kapsayıcıya düşüyoruz;
+  // biraz daha gürültülü ama kesinlikle doğru.
+  if (rows.length >= 2) {
+    const rowSelector = SELECTORS.messageRow.join(", ");
+    let candidate = rows[0].parentElement;
+
+    while (candidate) {
+      // Tüm satırları kapsayan ilk ata: aradığımız liste.
+      if (candidate.querySelectorAll(rowSelector).length >= rows.length) {
+        return candidate;
+      }
+      candidate = candidate.parentElement;
+    }
+  }
+
   return queryFirst(SELECTORS.messageList, root);
 }
 
