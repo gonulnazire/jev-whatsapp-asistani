@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Jev WhatsApp Buluşma Asistanı",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "description": "WhatsApp Web'de gelen mesajlardaki buluşma niyetini algılar ve tek dokunuşla takvime eklemeyi önerir.",
   "permissions": [
     "storage"

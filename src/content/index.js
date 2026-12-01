@@ -43,7 +43,7 @@ import {
   downloadIcs,
 } from "../actions/calendar.js";
 
-const VERSION = "0.4.3";
+const VERSION = "0.4.4";
 
 /**
  * Service worker'dan alınan ayar özeti (API anahtarı İÇERMEZ).
@@ -374,19 +374,54 @@ function installTestTrigger() {
   document.addEventListener(
     "keydown",
     (event) => {
-      const isTrigger =
-        event.ctrlKey &&
-        event.shiftKey &&
-        !event.altKey &&
-        event.key?.toLocaleLowerCase("tr") === "y";
+      if (!event.ctrlKey || !event.shiftKey || event.altKey) return;
 
-      if (!isTrigger) return;
+      const key = event.key?.toLocaleLowerCase("tr");
 
-      event.preventDefault();
-      api.try("Yarın saat 19:00'da Kadıköy'de buluşalım mı?");
+      // Ctrl+Shift+Y → hapı test et
+      if (key === "y") {
+        event.preventDefault();
+        api.try("Yarın saat 19:00'da Kadıköy'de buluşalım mı?");
+        return;
+      }
+
+      // Ctrl+Shift+G → teşhis raporunu panoya kopyala
+      if (key === "g") {
+        event.preventDefault();
+        void copyDiagnosticsToClipboard();
+      }
     },
     { capture: true }
   );
+}
+
+/**
+ * Teşhis raporunu panoya kopyalar.
+ *
+ * Neden klavye kısayolu: jevTest nesnesi content script'in yalıtılmış
+ * dünyasında yaşıyor ve DevTools konsolu her sayfa yenilemesinde "top"
+ * bağlamına dönüyor. Kısayol bu bağımlılığı tamamen kaldırıyor — tuşa
+ * basmak için konsolun hangi bağlamda olduğu önemsiz.
+ *
+ * Pano yazımı kullanıcı hareketi (tuş basımı) içinde çağrılıyor; tarayıcı
+ * izin vermezse rapor yine konsola basılı olduğu için elle kopyalanabilir.
+ */
+async function copyDiagnosticsToClipboard() {
+  const report = describeDom();
+  const text = JSON.stringify(report, null, 1);
+
+  console.log("[Jev] Teşhis raporu (aşağıdaki metni seçip kopyalayabilirsin):");
+  console.log(text);
+
+  try {
+    await navigator.clipboard.writeText(text);
+    console.log("[Jev] ✓ Rapor panoya kopyalandı, doğrudan yapıştırabilirsin.");
+  } catch (error) {
+    console.warn(
+      "[Jev] Panoya kopyalanamadı; yukarıdaki metni elle seçip kopyala.",
+      error?.message ?? error
+    );
+  }
 }
 
 // --- Ayarlar -------------------------------------------------------------
@@ -481,7 +516,7 @@ export async function start() {
   applySettings(loaded ?? {});
 
   console.log(
-    "[Jev] Tanılama: jevTest.status() · jevTest.dom() · jevTest.check() · " +
-      "jevTest.try(\"Yarın 19:00'da buluşalım\") · Ctrl+Shift+Y"
+    "[Jev] Kısayollar: Ctrl+Shift+Y = hapı test et · " +
+      "Ctrl+Shift+G = teşhis raporunu panoya kopyala"
   );
 }
