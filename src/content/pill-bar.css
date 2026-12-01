@@ -1,0 +1,172 @@
+/* Hap çubuğu stilleri — yalnızca Shadow DOM içinde geçerli.
+ *
+ * Neden ayrı dosya: CLAUDE.md "pill-bar.css" diyor ve stilin JS içine gömülü
+ * bir metin olarak durması hem okunmaz hem de tarayıcı önbelleğinden
+ * yararlanmaz. Shadow DOM'a <link> ile yüklüyoruz.
+ *
+ * Neden :host üzerinde sıfırlama var: Shadow DOM stil SIZDIRMAZ ama bazı
+ * özellikler (font, color, line-height) host üzerinden MİRAS ALINIR.
+ * WhatsApp'ın gövde stilleri hapın görünümünü bozmasın diye kesiyoruz.
+ */
+
+:host {
+  /* Miras alınan her şeyi kes, sonra ihtiyacımız olanı geri ver. */
+  all: initial;
+
+  display: block;
+  box-sizing: border-box;
+
+  font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+  font-size: 13px;
+  line-height: 1.4;
+
+  /* WhatsApp'ın kendi katmanlarının altında kalmasın. */
+  position: relative;
+  z-index: 10;
+}
+
+:host([hidden]) {
+  display: none;
+}
+
+.bar {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+
+  padding: 6px 12px 2px;
+
+  /* Çubuğun boş alanı tıklamaları yakalamasın; yalnızca hap tıklanabilir.
+   * Bu önemli: hap giriş kutusunun üstünde duruyor ve kullanıcının
+   * WhatsApp ile etkileşimini engellememeli. */
+  pointer-events: none;
+}
+
+.pill,
+.dismiss {
+  pointer-events: auto;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+
+  margin: 0;
+  padding: 7px 14px;
+
+  border: 1px solid #d1d7db;
+  border-radius: 999px;
+
+  background: #ffffff;
+  color: #111b21;
+
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+
+  box-shadow: 0 1px 3px rgba(11, 20, 26, 0.16);
+
+  animation: jev-pill-in 160ms ease-out;
+}
+
+.pill:hover {
+  background: #f5f6f6;
+}
+
+/* Klavye ile gelen odağı belirgin göster — hap Tab ile kullanılabilir olmalı. */
+.pill:focus-visible,
+.dismiss:focus-visible {
+  outline: 2px solid #00a884;
+  outline-offset: 2px;
+}
+
+.pill:active {
+  transform: translateY(1px);
+}
+
+/* Takvim simgesi. Metinle aynı renkte, currentColor ile. */
+.icon {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: #00a884;
+}
+
+.dismiss {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 24px;
+  height: 24px;
+  padding: 0;
+
+  border: none;
+  border-radius: 999px;
+
+  background: transparent;
+  color: #54656f;
+
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+
+  animation: jev-pill-in 160ms ease-out;
+}
+
+.dismiss:hover {
+  background: rgba(11, 20, 26, 0.08);
+}
+
+@keyframes jev-pill-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Karanlık tema.
+ *
+ * Dürüst sınır: WhatsApp'ın kendi tema anahtarı işletim sistemi ayarından
+ * bağımsız olabiliyor. Bu yüzden prefers-color-scheme bir YAKLAŞIM; kullanıcı
+ * WhatsApp'ı sistemden farklı bir temada kullanıyorsa hap biraz uyumsuz
+ * görünebilir. Daha kesin çözüm WhatsApp'ın tema sınıfını okumak olurdu ama
+ * bu rastgele üretilen sınıf adlarına bağımlılık getirirdi (kural 6). */
+@media (prefers-color-scheme: dark) {
+  .pill {
+    border-color: #2a3942;
+    background: #202c33;
+    color: #e9edef;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+  }
+
+  .pill:hover {
+    background: #2a3942;
+  }
+
+  .dismiss {
+    color: #8696a0;
+  }
+
+  .dismiss:hover {
+    background: rgba(233, 237, 239, 0.1);
+  }
+}
+
+/* Hareket azaltma tercihi olan kullanıcılar için animasyonu kapat. */
+@media (prefers-reduced-motion: reduce) {
+  .pill,
+  .dismiss {
+    animation: none;
+  }
+
+  .pill:active {
+    transform: none;
+  }
+}

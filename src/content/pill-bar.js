@@ -1,0 +1,352 @@
+// Hap (pill) çubuğu — eklentinin kullanıcıya görünen TEK çıktısı.
+//
+// CLAUDE.md değişmez kural 1: sohbet balonlarına hiçbir şey yazılmaz,
+// WhatsApp'ın kendi düğümleri değiştirilmez. Bu dosya bu kurala şöyle uyuyor:
+// giriş kutusunun bulunduğu footer'ın HEMEN ÜSTÜNE, kendi kapsayıcımızı
+// kardeş düğüm olarak ekliyoruz ve içeriğin tamamını Shadow DOM'da tutuyoruz.
+// WhatsApp'ın mevcut hiçbir düğümüne dokunulmuyor.
+//
+// Modülün en üst düzeyinde (import anında) bilerek hiçbir DOM ya da chrome
+// API çağrısı yok. Sebep: formatPillLabel'ı node --test ile test edebilmek.
+// Tarayıcıya özgü her şey fonksiyonların İÇİNDE.
+
+import { findComposerFooter, findMessageInput } from "./selectors.js";
+
+/** Kapsayıcımızın id'si. Hata ayıklarken DOM'da aramak için. */
+const HOST_ID = "jev-pill-host";
+
+/** Hap kendiliğinden kaybolma süresi (CLAUDE.md açık soru 4: 15 saniye). */
+const AUTO_HIDE_MS = 15_000;
+
+/** Shadow DOM'a yüklenecek stil dosyası. */
+const CSS_PATH = "src/content/pill-bar.css";
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+/**
+ * Modül durumu.
+ *
+ * Neden tek bir modül durumu: aynı anda yalnızca BİR hap görünür. İkinci bir
+ * mesaj gelirse yeni hap eskisinin yerini alır, üst üste binmez.
+ */
+const state = {
+  /** @type {HTMLElement|null} */
+  host: null,
+  /** @type {HTMLElement|null} */
+  labelNode: null,
+  /** @type {ReturnType<typeof setTimeout>|null} */
+  hideTimer: null,
+  /** Olay dinleyicilerini tek hamlede sökmek için. @type {AbortController|null} */
+  listeners: null,
+  /** WhatsApp kapsayıcımızı silerse fark etmek için. @type {MutationObserver|null} */
+  guard: null,
+  visible: false,
+  /** @type {(() => void)|null} */
+  onActivate: null,
+};
+
+// --- Saf mantık (test edilebilir) ---------------------------------------
+
+/**
+ * Türkçe kurallarıyla ilk harfi büyütür.
+ *
+ * toUpperCase() yerine toLocaleUpperCase("tr") şart: "ı" harfinin büyüğü
+ * Türkçede "I", İngilizce dönüşümde ise yine "I" ama "i" harfinin büyüğü
+ * Türkçede "İ" olmalı. Varsayılan dönüşüm burada hata yapar.
+ */
+function capitalizeTr(text) {
+  return text.charAt(0).toLocaleUpperCase("tr") + text.slice(1);
+}
+
+/**
+ * Hapın üzerinde yazacak metni kurar.
+ *
+ * Aşama 1'de mock'un bulduğu HAM ipuçlarını kullanıyor. Aşama 3'te
+ * datetime-tr.js gerçek tarihi çözdüğünde buraya somut tarih gelecek
+ * (ör. "Yarın 19:00" yerine "Pzt 8 Ara 19:00").
+ *
+ * @param {{ dateHints?: string[], timeHints?: string[] }} [entities]
+ * @returns {string}
+ */
+export function formatPillLabel(entities) {
+  const date = entities?.dateHints?.[0];
+  const time = entities?.timeHints?.[0];
+
+  if (date && time) return `Takvime Ekle (${capitalizeTr(date)} ${time})`;
+  if (time) return `Takvime Ekle (${time})`;
+  // Saat yoksa kullanıcıyı uyarıyoruz; takvimde saati kendisi düzeltecek.
+  if (date) return `Takvime Ekle (${capitalizeTr(date)}, saat?)`;
+
+  return "Takvime Ekle";
+}
+
+// --- DOM kurulumu --------------------------------------------------------
+
+/**
+ * Takvim simgesini üretir.
+ *
+ * Neden innerHTML değil createElementNS: WhatsApp Web sıkı bir CSP ve
+ * Trusted Types kullanıyor. Content script yalıtılmış bir dünyada çalıştığı
+ * için innerHTML çoğu durumda sorun çıkarmaz, ama düğümleri tek tek kurmak
+ * hiçbir koşulda patlamayan tek yol. Bedeli birkaç satır fazlalık.
+ */
+function createCalendarIcon() {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "2");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("class", "icon");
+  // Simge dekoratif; ekran okuyucu metni hapın kendi yazısından okuyor.
+  svg.setAttribute("aria-hidden", "true");
+
+  const frame = document.createElementNS(SVG_NS, "rect");
+  frame.setAttribute("x", "3");
+  frame.setAttribute("y", "5");
+  frame.setAttribute("width", "18");
+  frame.setAttribute("height", "16");
+  frame.setAttribute("rx", "2");
+
+  const marks = document.createElementNS(SVG_NS, "path");
+  marks.setAttribute("d", "M8 3v4M16 3v4M3 11h18");
+
+  svg.append(frame, marks);
+  return svg;
+}
+
+/** Kapsayıcıyı ve Shadow DOM içeriğini bir kez kurar. */
+function buildHost() {
+  const host = document.createElement("div");
+  host.id = HOST_ID;
+  // DOM'da eklentiye ait olduğu belli olsun.
+  host.dataset.jev = "pill-bar";
+  host.hidden = true;
+
+  // mode: "open" — hata ayıklarken DevTools'tan içine bakabilmek için.
+  // Yalıtım CSS tarafında; "closed" olması güvenlik getirmezdi.
+  const shadow = host.attachShadow({ mode: "open" });
+
+  const style = document.createElement("link");
+  style.rel = "stylesheet";
+  style.href = chrome.runtime.getURL(CSS_PATH);
+
+  const bar = document.createElement("div");
+  bar.className = "bar";
+  // Hap belirdiğinde ekran okuyucu nazikçe haber verir, sözü kesmez.
+  bar.setAttribute("role", "status");
+  bar.setAttribute("aria-live", "polite");
+
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "pill";
+
+  const label = document.createElement("span");
+  label.className = "label";
+
+  button.append(createCalendarIcon(), label);
+
+  // Fare/dokunma kullanıcıları için kapatma düğmesi.
+  // (CLAUDE.md yalnızca ESC diyor; ESC'si olmayan dokunmatik kullanıcı
+  // hapı kapatamasın diye ekledim. İstenmezse çıkarılabilir.)
+  const dismiss = document.createElement("button");
+  dismiss.type = "button";
+  dismiss.className = "dismiss";
+  dismiss.setAttribute("aria-label", "Öneriyi kapat");
+  dismiss.textContent = "×";
+
+  button.addEventListener("click", () => {
+    const callback = state.onActivate;
+    // Önce hapı kaldırıyoruz: eylem yeni sekme açtığında hap ekranda kalmasın.
+    hidePill("tıklandı");
+    callback?.();
+  });
+
+  dismiss.addEventListener("click", () => hidePill("kapat düğmesi"));
+
+  bar.append(button, dismiss);
+  shadow.append(style, bar);
+
+  state.host = host;
+  state.labelNode = label;
+  return host;
+}
+
+/**
+ * Kapsayıcının DOM'da ve doğru yerde olmasını sağlar.
+ *
+ * CLAUDE.md veri akışı madde 7: WhatsApp yeniden render edip kapsayıcıyı
+ * silerse yeniden eklenir. Aynı host düğümünü tekrar ekliyoruz; Shadow DOM
+ * düğümün üzerinde yaşadığı için içerik kaybolmuyor, yeniden kurmak gerekmiyor.
+ *
+ * @returns {HTMLElement|null} Kapsayıcı, ya da giriş kutusu bulunamazsa null
+ */
+function ensureHost() {
+  const footer = findComposerFooter();
+  const parent = footer?.parentElement;
+
+  if (!parent) return null;
+
+  const host = state.host ?? buildHost();
+
+  if (host.parentElement !== parent || host.nextElementSibling !== footer) {
+    // Giriş kutusunun hemen ÜSTÜ: footer'dan önceki kardeş.
+    parent.insertBefore(host, footer);
+  }
+
+  return host;
+}
+
+// --- Olay dinleyicileri --------------------------------------------------
+
+/** Kullanıcının gerçekten yazmaya başladığını gösteren tuşlar. */
+function isTypingKey(event) {
+  if (event.ctrlKey || event.metaKey || event.altKey) return false;
+  if (event.key === "Enter" || event.key === "Backspace") return true;
+  // Tek karakterlik key değeri = yazdırılabilir tuş. Shift, Tab, oklar hariç.
+  return event.key?.length === 1;
+}
+
+function onDocumentKeyDown(event) {
+  if (!state.visible || event.key !== "Escape") return;
+
+  // Shadow DOM'dan gelen olaylarda target, document seviyesinde host'a
+  // yeniden hedeflenir. Yani odak hapın İÇİNDEYSE target === host olur.
+  const focusInsidePill = state.host !== null && event.target === state.host;
+
+  hidePill("ESC");
+
+  // ESC'yi yalnızca odak bizdeyken yutuyoruz. Aksi halde kullanıcının
+  // WhatsApp'taki ESC davranışını (arama kutusunu kapatma vb.) bozardık.
+  if (focusInsidePill) {
+    event.stopPropagation();
+    event.preventDefault();
+  }
+}
+
+/**
+ * Dinleyicileri bağlar.
+ *
+ * Hepsi tek bir AbortController'a bağlı: hidePill() tek abort() çağrısıyla
+ * tamamını söküyor. Elle removeEventListener yazmak, fonksiyon referanslarını
+ * saklamayı gerektirir ve sızıntıya açıktır.
+ */
+function attachListeners() {
+  state.listeners?.abort();
+
+  const controller = new AbortController();
+  const { signal } = controller;
+  state.listeners = controller;
+
+  const input = findMessageInput();
+  if (input) {
+    input.addEventListener("input", () => hidePill("yazmaya başlandı"), { signal });
+    input.addEventListener(
+      "keydown",
+      (event) => {
+        if (isTypingKey(event)) hidePill("yazmaya başlandı");
+      },
+      { signal }
+    );
+  }
+
+  // capture: true — WhatsApp olayı durdurursa bile ESC'yi görelim.
+  document.addEventListener("keydown", onDocumentKeyDown, {
+    capture: true,
+    signal,
+  });
+}
+
+/** WhatsApp kapsayıcımızı silerse geri ekler. */
+function startDetachGuard() {
+  state.guard?.disconnect();
+  state.guard = null;
+
+  const parent = findComposerFooter()?.parentElement;
+  if (!parent) return;
+
+  const observer = new MutationObserver(() => {
+    if (!state.visible) return;
+    if (state.host && !state.host.isConnected) {
+      ensureHost();
+    }
+  });
+
+  // Yalnızca doğrudan çocukları izliyoruz: subtree: true WhatsApp'ta çok
+  // gürültülü olur ve gereksiz yere CPU yakar.
+  observer.observe(parent, { childList: true });
+  state.guard = observer;
+}
+
+function restartHideTimer() {
+  if (state.hideTimer !== null) clearTimeout(state.hideTimer);
+  state.hideTimer = setTimeout(() => hidePill("süre doldu"), AUTO_HIDE_MS);
+}
+
+// --- Genel arayüz --------------------------------------------------------
+
+/**
+ * Hapı gösterir. Zaten görünür bir hap varsa onun yerini alır.
+ *
+ * @param {{ label?: string, onActivate?: () => void }} [options]
+ * @returns {boolean} Gösterilebildi mi
+ */
+export function showPill(options = {}) {
+  const host = ensureHost();
+
+  if (!host) {
+    console.warn(
+      "[Jev] Giriş kutusu bulunamadı, hap gösterilemiyor. " +
+        "WhatsApp DOM'u değişmiş olabilir: src/content/selectors.js"
+    );
+    return false;
+  }
+
+  if (state.labelNode) {
+    state.labelNode.textContent = options.label || "Takvime Ekle";
+  }
+
+  state.onActivate =
+    typeof options.onActivate === "function" ? options.onActivate : null;
+
+  host.hidden = false;
+  state.visible = true;
+
+  restartHideTimer();
+  attachListeners();
+  startDetachGuard();
+
+  return true;
+}
+
+/**
+ * Hapı kaldırır ve tüm dinleyicileri/zamanlayıcıları söker.
+ *
+ * @param {string} [reason] Hata ayıklama günlüğü için
+ */
+export function hidePill(reason = "elle") {
+  if (!state.visible) return;
+
+  state.visible = false;
+  state.onActivate = null;
+
+  if (state.host) state.host.hidden = true;
+
+  if (state.hideTimer !== null) {
+    clearTimeout(state.hideTimer);
+    state.hideTimer = null;
+  }
+
+  state.listeners?.abort();
+  state.listeners = null;
+
+  state.guard?.disconnect();
+  state.guard = null;
+
+  console.debug(`[Jev] Hap kapandı: ${reason}`);
+}
+
+/** Şu anda hap görünüyor mu. */
+export function isPillVisible() {
+  return state.visible;
+}
