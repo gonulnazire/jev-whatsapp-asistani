@@ -1,6 +1,6 @@
 # Durum — Jev WhatsApp Eklentisi
 
-> Son güncelleme: **4 Aralık 2026**. Sürüm: `0.6.4` · 385 test geçiyor.
+> Son güncelleme: **4 Aralık 2026**. Sürüm: `0.6.5` · 387 test geçiyor.
 > Devam ederken önce bu dosyayı oku, sonra `CLAUDE.md`'yi.
 >
 > **KAPSAM KAPATILDI (4 Aralık 2026).** Jev API belgeleri gelmedi ve proje
@@ -31,7 +31,7 @@
 (göreli ifadeler + açık tarihler), hap arayüzü (Shadow DOM, yerleşim, kapanma
 kuralları), Google Takvim linki, RFC 5545 uyumlu `.ics`, ayarlar ve options
 sayfası, Jev'e giden taşıma katmanı (1 sn zaman aşımı, HTTP hata türleri,
-yanıt şekli doğrulaması, gönderilen alanların kısıtlanması). 385 test.
+yanıt şekli doğrulaması, gönderilen alanların kısıtlanması). 387 test.
 
 **Bilerek yapılmayan:**
 
@@ -41,6 +41,33 @@ yanıt şekli doğrulaması, gönderilen alanların kısıtlanması). 385 test.
   hata atıyor, service worker mock'a düşüyor.
 - **Aşama 5 (aciliyet skoru).** Kapsamı hiç netleşmedi, kapsam dışı bırakıldı.
 - **Konum ve ödeme eylemleri.** CLAUDE.md'de ertelenmiş kalemler.
+
+## "Extension context invalidated" (4 Aralık 2026) — kapatıldı
+
+Uzantılar sayfasında kırmızı hata: `pill-bar.js` içindeki
+`chrome.runtime.getURL` satırı.
+
+Nedeni kusur değil, Chrome'un tasarımı: uzantı ↻ ile yenilendiğinde o sırada
+açık olan sekmedeki ESKİ içerik betiği sayfada çalışmaya devam ediyor ama
+bağlı olduğu uzantı örneği yok. Betiğin her `chrome.runtime.*` çağrısı
+atıyor. Kusur olan, yetim betiğin bunu fark etmeden çalışmaya devam etmesiydi:
+her yeni mesajda aynı hata yeniden üretiliyordu.
+
+Çözüm `src/content/runtime.js` → `isExtensionAlive()`: `chrome.runtime.id`
+bağlam geçersizleşince undefined oluyor, tek senkron ve güvenilir gösterge bu.
+(`sendMessage`'ın atmasını beklemek yakalanmamış promise reddi üretiyor —
+saha hatası tam olarak öyle çıkmıştı.)
+
+- `showPill` bağlam ölüyse hiç denemiyor; `buildHost` ayrıca try/catch'li.
+- `onMutations` ve `processMessageElement` yetim betiği bir kez durduruyor
+  (`stop()`) ve kullanıcıya ne yapacağını söyleyen tek satır bırakıyor:
+  "Uzantı yeniden yüklendi; … sayfayı yenile (F5)."
+
+Testler: `pill-bar.test.js` (hap göstermiyor, hata atmıyor) ve
+`pipeline.test.js` sonundaki "yetim betik" bloğu (yeni mesaj gelince hata yok,
+hap yok, observer bırakılmış). Her iki kapıyı da kaldırıp testin kırmızıya
+döndüğü doğrulandı. Test stub'larına `chrome.runtime.id` eklendi: gerçek
+API'de var ve kaybolan şey tam olarak o.
 
 ## Canlı test kapandı (4 Aralık 2026) — demo yolu
 
@@ -379,7 +406,7 @@ Bunlar CLAUDE.md'deki plandan **sapmalar**, nedenleriyle:
 ## Komutlar
 
 ```bash
-npm test          # 385 test, bağımlılık gerektirmeyen node --test
+npm test          # 387 test, bağımlılık gerektirmeyen node --test
 ```
 
 Tarayıcıda, eklenti bağlamında (`top` menüsünden eklentiyi seç):

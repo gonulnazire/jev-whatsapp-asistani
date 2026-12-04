@@ -8,8 +8,10 @@
 1. `chrome://extensions` → Jev kartında **↻** (yenile).
 2. WhatsApp Web sekmesinde **F5**.
 3. Konsolu aç (F12) → seviye filtresini **"All levels"** yap.
-4. Konsolda şu satırı doğrula: `[Jev] Content script yüklendi (v0.6.4)`.
+4. Konsolda şu satırı doğrula: `[Jev] Content script yüklendi (v0.6.5)`.
    **Sürüm tutmuyorsa kod eskidir, 1. adıma dön.** (Bu tuzağa iki kez düşüldü.)
+   Eski sekmede `[Jev] Uzantı yeniden yüklendi; … sayfayı yenile (F5)`
+   uyarısı görürsen normaldir: ↻'den sonra F5 yapılmamış demektir.
 5. Kendi kendine bir sohbet aç (herhangi biri olur; mesaj GÖNDERMEYECEĞİZ).
 6. Konsolu yarım ekran bırak: hem WhatsApp hem günlükler görünsün.
 

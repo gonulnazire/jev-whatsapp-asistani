@@ -9,9 +9,9 @@ mesaj geldiğinde, mesaj giriş kutusunun hemen üstünde tek dokunuşluk bir **
 Hap 15 saniye sonra ya da sen yazmaya başlayınca kendiliğinden kaybolur. Sohbeti bölmez,
 balonların içine hiçbir şey yazmaz, hiçbir mesajı otomatik göndermez.
 
-**Durum (4 Aralık 2026, `0.6.4`):** Kapsam **yerel mock sınıflandırıcıyla kapatıldı.**
+**Durum (4 Aralık 2026, `0.6.5`):** Kapsam **yerel mock sınıflandırıcıyla kapatıldı.**
 Niyet algılama, tarih/saat çözümleme, hap arayüzü, Google Takvim ve `.ics` yolları
-çalışıyor ve 385 testi var. Jev bağlantısının **yalnızca istek/yanıt şeması** boş:
+çalışıyor ve 387 testi var. Jev bağlantısının **yalnızca istek/yanıt şeması** boş:
 API belgeleri olmadığı için uydurulmadı (ayrıntı: "Jev nerede"). Hangi adımların
 gerçek tarayıcıda doğrulandığı `docs/DURUM.md` içinde madde madde yazılı.
 
@@ -48,7 +48,7 @@ Ardından `https://web.whatsapp.com` sekmesini yenile (**F5**). Eklentinin yükl
 görmek için DevTools konsolunda şu satır aranabilir:
 
 ```
-[Jev] Content script yüklendi (v0.6.4)
+[Jev] Content script yüklendi (v0.6.5)
 ```
 
 > **Not:** Kodda bir değişiklik yaptıysan `chrome://extensions` sayfasında eklenti
@@ -313,7 +313,7 @@ src/
     jev-client.js        HTTP, zaman aşımı, hata → mock'a düşme
   actions/calendar.js    Google Takvim linki + .ics
   options/               ayarlar sayfası
-tests/                   385 test · tests/fixtures/ DOM anlık görüntüleri
+tests/                   387 test · tests/fixtures/ DOM anlık görüntüleri
 CLAUDE.md                projeden önce yazılan mimari kararlar
 ```
 

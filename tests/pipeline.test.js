@@ -187,6 +187,8 @@ before(async () => {
   // yaradığını ancak bu yolu çalıştırarak doğrulayabiliriz.
   globalThis.chrome = {
     runtime: {
+      // Gerçek API'de var; uzantı ↻ ile yenilendiğinde kaybolan şey bu.
+      id: "test-extension-id",
       getURL: (resource) => `chrome-extension://test/${resource}`,
       sendMessage: async (message) => {
         sentToServiceWorker.push(message);
@@ -846,5 +848,48 @@ describe("boru hattı: eski mesajlar", () => {
     await tick();
 
     assert.notEqual(pillLabel(), null);
+  });
+});
+
+// EN SONDA olması kasıtlı: bu blok betiği yetim bırakıp durduruyor, yani
+// kendinden sonraki hiçbir test observer'a güvenemez.
+describe("uzantı yeniden yüklenince (yetim betik)", () => {
+  // SAHA HATASI (4 Aralık 2026): chrome://extensions sayfasında kırmızı
+  // "Uncaught (in promise) Error: Extension context invalidated".
+  // Uzantı ↻ ile yenilendiğinde açık sekmedeki ESKİ betik çalışmaya devam
+  // ediyor; chrome.runtime'a dokunduğu anda atıyor ve her yeni mesajda
+  // aynı hata tekrar üretiliyordu.
+
+  test("yeni mesaj gelince hata atmıyor, hap da göstermiyor", async () => {
+    window.jevTest.hide();
+
+    const uyarilar = [];
+    const originalWarn = console.warn;
+    console.warn = (...args) => uyarilar.push(args.join(" "));
+
+    const olanId = globalThis.chrome.runtime.id;
+    delete globalThis.chrome.runtime.id;
+
+    try {
+      appendMessage({
+        id: "ORPHAN01",
+        text: "Yarın saat 19:00'da buluşalım mı?",
+      });
+      await tick();
+
+      assert.equal(pillLabel(), null, "yetim betik hap gösterdi");
+      assert.ok(
+        uyarilar.some((line) => line.includes("sayfayı yenile")),
+        `kullanıcıya ne yapacağı söylenmedi: ${JSON.stringify(uyarilar)}`
+      );
+      assert.equal(
+        window.jevTest.status().observerBagli,
+        false,
+        "yetim betik observer'ı bırakmadı"
+      );
+    } finally {
+      console.warn = originalWarn;
+      globalThis.chrome.runtime.id = olanId;
+    }
   });
 });

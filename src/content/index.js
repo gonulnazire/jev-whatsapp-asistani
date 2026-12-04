@@ -28,6 +28,7 @@ import * as jevClassifier from "../intent/jev-classifier.js";
 import * as mockClassifier from "../intent/mock-classifier.js";
 import { showPill, hidePill, formatPillLabel } from "./pill-bar.js";
 import { prefilter } from "./prefilter.js";
+import { isExtensionAlive } from "./runtime.js";
 import {
   findChatPanel,
   findComposerFooter,
@@ -204,6 +205,8 @@ export async function handleIncomingMessage(message) {
  *  3. Giden mesajlar burada duruyor (CLAUDE.md Aşama 2 ölçütü).
  */
 async function processMessageElement(element) {
+  if (!ensureAlive()) return;
+
   const message = readMessage(element);
   if (!message) return;
 
@@ -237,6 +240,8 @@ async function processMessageElement(element) {
 // --- DOM izleme ----------------------------------------------------------
 
 function onMutations(mutations) {
+  if (!ensureAlive()) return;
+
   for (const mutation of mutations) {
     for (const added of mutation.addedNodes) {
       for (const element of collectMessageElements(added)) {
@@ -371,6 +376,40 @@ function startWatchdog() {
  *  - İleride ayarlardan "eklentiyi kapat" anahtarı eklendiğinde (Aşama 4)
  *    kapatmanın karşılığı bu olacak.
  */
+/**
+ * Bu sekmedeki betik yetim kaldıysa bir kez durdurur.
+ *
+ * "Extension context invalidated" hatasının kaynağı buydu: uzantı ↻ ile
+ * yenilendiğinde açık sekmedeki eski betik çalışmaya devam ediyor, DOM
+ * değişikliklerini işlemeye kalkıyor ve chrome.runtime'a dokunduğu anda
+ * atıyor. Hatayı yakalayıp yutmak yetmez — betiğin kendini kapatması
+ * gerekiyor, yoksa her yeni mesajda aynı hata tekrar üretilir.
+ *
+ * Kullanıcıya tek satırlık, ne yapması gerektiğini söyleyen bir uyarı
+ * bırakıyoruz: sayfayı yenilemek yeni betiği yüklüyor.
+ */
+let orphaned = false;
+
+function ensureAlive() {
+  if (isExtensionAlive()) return true;
+  if (orphaned) return false;
+
+  orphaned = true;
+  console.warn(
+    "[Jev] Uzantı yeniden yüklendi; bu sekmedeki eski betik durduruldu. " +
+      "Devam etmek için sayfayı yenile (F5)."
+  );
+
+  try {
+    stop();
+  } catch {
+    // Durdurma sırasında da bağlam hataları gelebilir; yutuyoruz, amaç
+    // sessizce çekilmekti.
+  }
+
+  return false;
+}
+
 export function stop() {
   if (watcher.watchdog !== null) {
     clearInterval(watcher.watchdog);

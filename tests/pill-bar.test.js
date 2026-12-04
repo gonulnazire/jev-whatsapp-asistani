@@ -163,7 +163,12 @@ describe("showPill: hap footer'ın hemen üstüne yerleşir", () => {
     globalThis.AbortController = window.AbortController;
     globalThis.AbortSignal = window.AbortSignal;
     globalThis.chrome = {
-      runtime: { getURL: (resource) => `chrome-extension://test/${resource}` },
+      // id gerçek API'de var ve uzantı yeniden yüklendiğinde KAYBOLUYOR.
+      // "Extension context invalidated" durumunu testte böyle taklit ediyoruz.
+      runtime: {
+        id: "test-extension-id",
+        getURL: (resource) => `chrome-extension://test/${resource}`,
+      },
     };
   }
 
@@ -219,6 +224,28 @@ describe("showPill: hap footer'ın hemen üstüne yerleşir", () => {
       1,
       `hap footer'dan hemen önce olmalıydı, sıra: ${sira.join(" > ")}`
     );
+  });
+
+  test("uzantı bağlamı geçersizleşince hap göstermiyor, hata atmıyor", () => {
+    // SAHA HATASI (4 Aralık 2026): "Uncaught (in promise) Error: Extension
+    // context invalidated" — pill-bar.js, chrome.runtime.getURL satırı.
+    //
+    // Nedeni kusur değil, Chrome'un tasarımı: uzantı ↻ ile yenilendiğinde
+    // açık sekmedeki ESKİ içerik betiği sayfada çalışmaya devam ediyor ama
+    // bağlı olduğu uzantı artık yok; her chrome.runtime.* çağrısı atıyor.
+    // Doğru davranış sessizce çekilmek — kullanıcıya kırmızı hata değil.
+    hidePill("yeni panel");
+    buildPanel(OLCULEN_DUZEN);
+
+    const olanId = globalThis.chrome.runtime.id;
+    delete globalThis.chrome.runtime.id;
+
+    try {
+      assert.equal(showPill({ label: "Takvime Ekle (Yarın 19:00)" }), false);
+      assert.equal(document.getElementById("jev-pill-host"), null);
+    } finally {
+      globalThis.chrome.runtime.id = olanId;
+    }
   });
 
   test("panelde order kullanılmıyorsa yerleşim bozulmaz", () => {

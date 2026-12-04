@@ -10,6 +10,7 @@
 // API çağrısı yok. Sebep: formatPillLabel'ı node --test ile test edebilmek.
 // Tarayıcıya özgü her şey fonksiyonların İÇİNDE.
 
+import { isExtensionAlive } from "./runtime.js";
 import {
   findComposerFooter,
   findMessageInput,
@@ -173,7 +174,13 @@ function buildHost() {
 
   const style = document.createElement("link");
   style.rel = "stylesheet";
-  style.href = chrome.runtime.getURL(CSS_PATH);
+  // Bağlam ölmüşse bu çağrı atıyor. showPill zaten önce kontrol ediyor;
+  // buradaki try/catch, kontrol ile çağrı arasında ölen bağlam için.
+  try {
+    style.href = chrome.runtime.getURL(CSS_PATH);
+  } catch {
+    return null;
+  }
 
   const bar = document.createElement("div");
   bar.className = "bar";
@@ -282,6 +289,9 @@ function ensureHost() {
 
   const host = state.host ?? buildHost();
 
+  // buildHost, bağlam ölmüşse null döndürüyor (CSS adresi çözülemiyor).
+  if (!host) return null;
+
   if (host.parentElement !== parent || host.nextElementSibling !== footer) {
     // Giriş kutusunun hemen ÜSTÜ: footer'dan önceki kardeş.
     parent.insertBefore(host, footer);
@@ -388,6 +398,14 @@ function restartHideTimer() {
  * @returns {boolean} Gösterilebildi mi
  */
 export function showPill(options = {}) {
+  // Yetim betik kontrolü: uzantı ↻ ile yenilendiyse bu sekmedeki eski betik
+  // hâlâ çalışıyor ama chrome.runtime'a erişemiyor. Hap göstermeye çalışmak
+  // kullanıcıya "Extension context invalidated" hatası olarak dönüyordu.
+  if (!isExtensionAlive()) {
+    console.debug("[Jev] Uzantı bağlamı geçersiz; hap gösterilmiyor (F5).");
+    return false;
+  }
+
   const host = ensureHost();
 
   if (!host) {
