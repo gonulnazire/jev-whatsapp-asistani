@@ -9,14 +9,23 @@ mesaj geldiğinde, mesaj giriş kutusunun hemen üstünde tek dokunuşluk bir **
 Hap 15 saniye sonra ya da sen yazmaya başlayınca kendiliğinden kaybolur. Sohbeti bölmez,
 balonların içine hiçbir şey yazmaz, hiçbir mesajı otomatik göndermez.
 
+**Durum (4 Aralık 2026, `0.6.0`):** Kapsam **yerel mock sınıflandırıcıyla kapatıldı.**
+Niyet algılama, tarih/saat çözümleme, hap arayüzü, Google Takvim ve `.ics` yolları
+çalışıyor ve 358 testi var. Jev bağlantısının **yalnızca istek/yanıt şeması** boş:
+API belgeleri olmadığı için uydurulmadı (ayrıntı: "Jev nerede"). Hangi adımların
+gerçek tarayıcıda doğrulandığı `docs/DURUM.md` içinde madde madde yazılı.
+
 ---
 
 ## Demo
 
-<!-- TODO: demo.gif eklenecek -->
-![Demo](docs/demo.gif)
+> **Demo kaydı henüz yok.** `docs/demo.gif` eklendiğinde aşağıdaki satırın
+> yorumunu kaldırmak yeterli; o zamana kadar kırık görsel göstermemek için
+> yorumda duruyor.
 
-*Sahneler: normal sohbet → buluşma mesajı gelir → hap belirir → tıklanınca Google Takvim
+<!-- ![Demo](docs/demo.gif) -->
+
+*Kaydedilecek sahneler: normal sohbet → buluşma mesajı gelir → hap belirir → tıklanınca Google Takvim
 dolu açılır → "tamam görüşürüz" mesajında hap **çıkmaz** → kendi gönderdiğin mesajda hap
 **çıkmaz**.*
 
@@ -34,7 +43,7 @@ Ardından `https://web.whatsapp.com` sekmesini yenile (**F5**). Eklentinin yükl
 görmek için DevTools konsolunda şu satır aranabilir:
 
 ```
-[Jev] Content script yüklendi (v0.5.2)
+[Jev] Content script yüklendi (v0.6.0)
 ```
 
 > **Not:** Kodda bir değişiklik yaptıysan `chrome://extensions` sayfasında eklenti
@@ -124,6 +133,12 @@ kapama anahtarı) yazıldı ve test edildi; yalnızca istek/yanıt **şeması** 
 çünkü Jev API belgeleri elimizde yok ve bir şema uydurmak sessiz hatalar üretirdi.
 Belgeler geldiğinde doldurulacak iki fonksiyon: `buildJevRequest` ve `parseJevResponse`
 (`src/background/jev-client.js`). Başka hiçbir dosya değişmeyecek.
+
+Bu sürümde kapsam bilinçli olarak burada **kapatıldı**: belge beklemek yerine mock'la
+tam çalışan bir eklenti teslim edilmesi tercih edildi. Anahtar açılsa bile cihazdan
+hiçbir ağ isteği çıkmaz — `buildJevRequest` istek kurulmadan `JevSchemaUnknownError`
+atıyor, service worker yakalayıp mock'a düşüyor. Yani "yarım bağlantı" diye bir durum
+yok: ya mock çalışır, ya (şema gelince) Jev.
 
 ---
 
@@ -294,7 +309,7 @@ src/
     jev-client.js        HTTP, zaman aşımı, hata → mock'a düşme
   actions/calendar.js    Google Takvim linki + .ics
   options/               ayarlar sayfası
-tests/                   323 test · tests/fixtures/ DOM anlık görüntüleri
+tests/                   358 test · tests/fixtures/ DOM anlık görüntüleri
 CLAUDE.md                projeden önce yazılan mimari kararlar
 ```
 

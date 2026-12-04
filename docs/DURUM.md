@@ -1,7 +1,13 @@
 # Durum — Jev WhatsApp Eklentisi
 
-> Son güncelleme: **4 Aralık 2026**. Sürüm: `0.5.5` · 358 test geçiyor.
+> Son güncelleme: **4 Aralık 2026**. Sürüm: `0.6.0` · 358 test geçiyor.
 > Devam ederken önce bu dosyayı oku, sonra `CLAUDE.md`'yi.
+>
+> **KAPSAM KAPATILDI (4 Aralık 2026).** Jev API belgeleri gelmedi ve proje
+> bilinçli olarak **yerel mock sınıflandırıcıyla** kapatıldı. Yarım kalan bir
+> iş yok: Jev yolunun yalnızca istek/yanıt şeması boş ve o boşluk sessiz
+> değil, `JevSchemaUnknownError` ile açıkça bildiriliyor. Kalan tek açık
+> kalem tarayıcıda elle denenecek davranış adımları (aşağıda).
 >
 > **Bu dosya mühendislik kaydıdır, tanıtım değil.** Eklentinin ne yaptığını
 > öğrenmek için depo kökündeki `README.md`'ye bak.
@@ -14,11 +20,29 @@
 | 1 — Mock sınıflandırıcı + hap | ✅ Bitti | **Hap 4 Aralık 2026'da doğru yerde görüldü** (giriş kutusunun üstünde) |
 | 2 — MutationObserver | ✅ Bitti | **4 Aralık 2026'da tarayıcıda doğrulandı** (aşağı bak) |
 | 3 — Takvime ekleme | ✅ Kod bitti | Google Takvim sekmesi açıldığı görüldü |
-| 4 — Gerçek Jev bağlantısı | 🟡 Kısmi | **Jev API belgeleri bekleniyor** |
-| 5 — Aciliyet skoru | ⬜ Başlanmadı | Kapsamı konuşulacak |
+| 4 — Gerçek Jev bağlantısı | ⏸ Mock ile kapatıldı | Taşıma katmanı bitti, **şema boş**; belge gelirse iki fonksiyon doldurulur |
+| 5 — Aciliyet skoru | ⛔ Kapsam dışı | 4 Aralık 2026'da kapsam dışı bırakıldı |
 | Ön filtre | ✅ Bitti | Aşama 2'den ertelenmişti, sonra yazıldı |
 
-## Sıradaki iş: tarayıcıda doğrulama
+## Teslim sınırı: ne bitti, ne bilerek yapılmadı
+
+**Biten ve testli:** gelen mesajı yakalama (observer + yön zinciri), ön filtre
+(gizlilik kapısı), mock niyet sınıflandırma, Türkçe tarih/saat çözümleme
+(göreli ifadeler + açık tarihler), hap arayüzü (Shadow DOM, yerleşim, kapanma
+kuralları), Google Takvim linki, RFC 5545 uyumlu `.ics`, ayarlar ve options
+sayfası, Jev'e giden taşıma katmanı (1 sn zaman aşımı, HTTP hata türleri,
+yanıt şekli doğrulaması, gönderilen alanların kısıtlanması). 358 test.
+
+**Bilerek yapılmayan:**
+
+- **Jev istek/yanıt şeması.** Belge yok; uydurulmuş bir şema sessiz yanlış
+  sonuçlar üretirdi (CLAUDE.md Aşama 4 bunu açıkça yasaklıyor). Anahtar açık
+  olsa bile cihazdan ağ isteği ÇIKMAZ: `buildJevRequest` istek kurulmadan
+  hata atıyor, service worker mock'a düşüyor.
+- **Aşama 5 (aciliyet skoru).** Kapsamı hiç netleşmedi, kapsam dışı bırakıldı.
+- **Konum ve ödeme eylemleri.** CLAUDE.md'de ertelenmiş kalemler.
+
+## Kalan tek iş: tarayıcıda elle denenecek davranış adımları
 
 4 Aralık 2026'da ilk iki adım tarayıcıda geçti: seçiciler gerçek DOM'da tutuyor ve observer bağlanıyor (ölçümler aşağıda). Aynı gün A4 denendi: **hap çıktı ama sohbetin tepesinde**. Nedeni ölçüldü, düzeltildi ve **düzeltme aynı gün tarayıcıda doğrulandı** (aşağıdaki "Flex sırası" bölümü). Sıradaki iş hapın *davranışı*: 15 saniyelik süre, yazmaya başlayınca kapanma, ESC, Tab+Enter — bunların hiçbiri henüz denenmedi. Ardından 3. maddeden devam.
 
@@ -174,7 +198,7 @@ bilinçli bir yedek olarak duruyor, aday listesinde sırası gelince atlanıyor.
 `Ctrl+Shift+G` → DOM teşhis raporunu panoya kopyalar. Konsola hiçbir şey yazmaya gerek yok.
 Rapor kişisel veri içermez: mesaj metni okunmaz, numara ve isim maskelenir.
 
-## Jev için eksik olan tek şey
+## Jev şeması gelirse: tam olarak ne yapılacak
 
 `src/background/jev-client.js` içinde **iki fonksiyon** boş:
 
@@ -188,12 +212,20 @@ parseJevResponse(payload)                     →  { intent, confidence, entitie
 Gereken belgeler: **uç nokta adresi, kimlik doğrulama yöntemi, `state`/`questions` şeması, kota.**
 Kota öğrenilince `toJevState`'e metin uzunluğu sınırı da eklenmeli.
 
+Belgeler geldiğinde dokunulacak dosya sayısı: **iki** (`jev-client.js` ve
+`manifest.json` içindeki `optional_host_permissions` daraltması). Arayüz,
+sınıflandırıcı arayüzü ve testlerin hiçbiri değişmez — adaptör deseni tam bu
+durum için seçildi. Mock da silinmez: CLAUDE.md'ye göre Jev kapalıyken,
+hata verdiğinde ya da zaman aşımına uğradığında yedek olarak kalıyor.
+
 Şema dışındaki her şey yazıldı ve test edildi: 1 sn zaman aşımı, HTTP hata türleri, yanıt şekil doğrulaması, Jev'e giden alanların kısıtlanması.
 
 ## Açık kararlar
 
-- **Saat dilimi:** `datetime-tr.js` `Europe/Istanbul` varsayıyor (CLAUDE.md kararı). Yurt dışına çıkılırsa etkinlikler saat farkı kadar kayar. Tarayıcının kendi saat dilimini kullanmak 5 satırlık değişiklik — istenirse.
-- **Aşama 5 (aciliyet skoru):** kapsamı hiç konuşulmadı.
+- **Saat dilimi:** `datetime-tr.js` `Europe/Istanbul` varsayıyor (CLAUDE.md kararı). Yurt dışına çıkılırsa etkinlikler saat farkı kadar kayar. Tarayıcının kendi saat dilimini kullanmak 5 satırlık değişiklik — hâlâ açık, kapanışta bilinçli olarak sabit bırakıldı.
+- **Aşama 5 (aciliyet skoru):** 4 Aralık 2026'da kapsam dışı bırakıldı. Açılırsa
+  önce kapsamının konuşulması gerekiyor (WhatsApp Web'de aramalar güvenilir
+  okunamıyor ve eklenti telefonun Rahatsız Etme modunu aşamaz).
 - **Konum ve ödeme eylemleri:** ertelendi, kod yazılmadı.
 
 ## 4 Aralık 2026'da kapatılan üç eksik
@@ -272,7 +304,7 @@ Bunlar CLAUDE.md'deki plandan **sapmalar**, nedenleriyle:
 ## Komutlar
 
 ```bash
-npm test          # 323 test, bağımlılık gerektirmeyen node --test
+npm test          # 358 test, bağımlılık gerektirmeyen node --test
 ```
 
 Tarayıcıda, eklenti bağlamında (`top` menüsünden eklentiyi seç):
