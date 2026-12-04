@@ -488,3 +488,31 @@ describe("readMessageId", () => {
     );
   });
 });
+
+describe("readMessage: alıntılı yanıt (quoted-message)", () => {
+  // 4 Aralık 2026 raporunda ilk kez görülen yapı. Risk şu: satırda iki metin
+  // bloğu var ve alıntı DOM'da önce geliyor. İlk eşleşmeyi alan bir okuyucu
+  // yeni mesajı değil ALINTILANAN eski metni sınıflandırır — yani hap yanlış
+  // mesajdan çıkar ve yanlış saati gösterir.
+  const node = () => messageNode("incoming-quoted-reply.html");
+
+  test("alıntılanan metni değil mesajın gövdesini okur", () => {
+    const message = readMessage(node());
+
+    assert.ok(message, "mesaj okunabilmeliydi");
+    assert.equal(message.text, "Olur, cumartesi 14:00 bana uygun");
+  });
+
+  test("zaman damgasını da gövdeden okur", () => {
+    // Alıntı 19:42'yi, gövde 20:05'i taşıyor. Yanlışını okumak Aşama 3'te
+    // göreli tarihleri ("yarın") yanlış güne çözerdi.
+    const message = readMessage(node());
+
+    assert.equal(message.sentAtExact, true);
+    assert.equal(message.sentAt, parseSentAt("[20:05, 2.12.2026] Ahmet: "));
+  });
+
+  test("yön alıntıdan etkilenmiyor", () => {
+    assert.equal(readDirection(node()), "in");
+  });
+});

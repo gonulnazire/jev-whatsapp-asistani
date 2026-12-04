@@ -8,7 +8,11 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 
-import { classify } from "../src/intent/mock-classifier.js";
+import {
+  classify,
+  extractDateHints,
+  normalizeText,
+} from "../src/intent/mock-classifier.js";
 
 // Mesajın gönderilme zamanı Aşama 3'te (datetime-tr) önemli olacak;
 // burada sadece sözleşmeyi tamamlamak için sabit bir değer veriyoruz.
@@ -131,5 +135,53 @@ describe("mock-classifier: sözleşme", () => {
     const result = classify(message(""));
 
     assert.equal(result.intent, "none");
+  });
+});
+
+describe("açık tarih biçimleri ipucu sayılıyor", () => {
+  // datetime-tr.js artık "5 Aralık" ve "5.12" biçimlerini çözüyor. Mock
+  // sınıflandırıcı bunları tarih ipucu SAYMAZSA güven skoru eşiğin altında
+  // kalır ve hap hiç çıkmaz — çözümleyicinin doğru çalışması boşa gider.
+  const at = Date.parse("2026-12-01T10:00:00+03:00");
+  const classifyText = (text) => classify({ text, sentAt: at });
+
+  test("ay adıyla yazılmış tarih buluşma sayılıyor", () => {
+    const result = classifyText("5 Aralık'ta buluşalım mı?");
+
+    assert.equal(result.intent, "meeting");
+    assert.ok(result.confidence >= 0.7, `güven düşük: ${result.confidence}`);
+  });
+
+  test("noktalı tarih buluşma sayılıyor", () => {
+    const result = classifyText("5.12'de buluşalım mı?");
+
+    assert.equal(result.intent, "meeting");
+  });
+
+  test("eğik çizgili tarih buluşma sayılıyor", () => {
+    assert.equal(classifyText("12/12 görüşelim mi?").intent, "meeting");
+  });
+
+  test("saat olan çiftler tarih ipucu SAYILMIYOR", () => {
+    // "19.00" bir saat; ay 00 diye bir şey yok. Tarih sayılsaydı skor
+    // gereksiz şişerdi ve entities yanlış bilgi taşırdı.
+    const hints = extractDateHints(normalizeText("19.00'da buluşalım"));
+
+    assert.deepEqual(hints, []);
+  });
+
+  test("ay adı tek başına tarih ipucu SAYILMIYOR", () => {
+    // Gizlilik kapısı: "ocak", "aralık", "ekim" günlük sözcükler. Ay adını
+    // yalnızca önünde gün sayısı varken tarih sayıyoruz, yoksa ön filtre
+    // gereksiz genişler ve alakasız mesajlar cihazdan çıkar.
+    assert.deepEqual(extractDateHints(normalizeText("ocakta görüşürüz")), []);
+    assert.deepEqual(
+      extractDateHints(normalizeText("iki ev arasındaki aralık dar")),
+      []
+    );
+  });
+
+  test("takvimde olmayan gün tarih ipucu SAYILMIYOR", () => {
+    assert.deepEqual(extractDateHints(normalizeText("31.02 buluşalım")), []);
   });
 });

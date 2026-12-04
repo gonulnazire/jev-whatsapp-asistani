@@ -1,0 +1,72 @@
+<!-- Karşı taraftan gelen, ALINTILI bir yanıt.
+     4 Aralık 2026 teşhis raporunda ilk kez görülen yapı: satırın içinde
+     quoted-message bloğu ve onun kendi selectable-text'i var, mesajın gerçek
+     gövdesi ise ONDAN SONRA geliyor. Okuyucu ilk metni alırsa yanlış mesajı
+     sınıflandırır.
+
+     Raporda bu satırlarda author etiketi de görüldü (grup sohbeti olmadan).
+     Alıntı bloğuna data-pre-plain-text de koyduk: gerçek raporda 25 dolu
+     satıra 25 data-pre-plain-text düştüğü için alıntıların bunu TAŞIMADIĞI
+     anlaşılıyor, ama okuyucu o güne karşı da korunmalı.
+
+     x... ile başlayan sınıf adları temsilî; hiçbir seçici onlara bakmaz. -->
+<div tabindex="-1" class="" role="row">
+  <div
+    tabindex="-1"
+    class="x1n2onr6 xa0aww2"
+    data-id="ACF5D2567B636E9FC065765BA78BF7EE"
+    data-testid="conv-msg-ACF5D2567B636E9FC065765BA78BF7EE"
+  >
+    <div class="x78zum5 xdt5ytf" data-virtualized="false">
+      <div>
+        <div class="x78zum5 xdt5ytf">
+          <div data-testid="msg-container" class="x1liijdw xu342n7">
+            <span
+              data-testid="tail-in"
+              aria-hidden="true"
+              data-icon="tail-in"
+              class="x1lliihq"
+            ></span>
+
+            <!-- ALINTI: eski mesajın kopyası. Gövde değil. -->
+            <div data-testid="quoted-message" class="x1y332i5">
+              <div data-testid="author" aria-label="Ahmet">Ahmet</div>
+              <div
+                class="copyable-text"
+                data-pre-plain-text="[19:42, 1.12.2026] Ahmet: "
+              >
+                <span
+                  data-testid="selectable-text"
+                  class="selectable-text copyable-text"
+                  dir="ltr"
+                >
+                  <span>Yarın saat 19:00'da Kadıköy'de buluşalım mı?</span>
+                </span>
+              </div>
+            </div>
+
+            <!-- GÖVDE: yeni gelen mesajın kendisi. -->
+            <div
+              class="copyable-text"
+              data-pre-plain-text="[20:05, 2.12.2026] Ahmet: "
+            >
+              <div class="x1liijdw">
+                <span
+                  data-testid="selectable-text"
+                  class="selectable-text copyable-text"
+                  dir="ltr"
+                >
+                  <span>Olur, cumartesi 14:00 bana uygun</span>
+                </span>
+              </div>
+            </div>
+
+            <div data-testid="msg-meta" class="x1c4vz4f">
+              <span class="x1rg5ohu">20:05</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

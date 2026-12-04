@@ -254,6 +254,196 @@ const HOUR_AFTER_SAAT_REGEX = /saat\s*([01]?\d|2[0-3])(?![\p{N}])/u;
 const HOUR_WITH_SUFFIX_REGEX =
   /(?<![\p{L}\p{N}])([01]?\d|2[0-3])\s*['’]?\s*(?:de|da|te|ta)(?![\p{L}])/u;
 
+// --- Açık tarih çözümleme -----------------------------------------------
+//
+// "5.12'de buluşalım" önceden 05:12 olarak okunuyordu: CLOCK_REGEX noktayı
+// saat ayırıcısı sayıyor ve metinde ondan önce bakılan bir tarih biçimi yoktu.
+//
+// VERİLEN KARAR (yorum tercihi, tersi de savunulabilirdi):
+//   - Noktalı/eğik çizgili çift GEÇERLİ bir gün.ay oluşturuyorsa TARİH sayılır
+//     ("5.12" → 5 Aralık, "5/12" → 5 Aralık).
+//   - Sağ taraf ay olamıyorsa saat okuması sürüyor ("19.00", "20.30", "9.45").
+//   - Önünde "saat" ya da bir gün bölümü sözcüğü varsa saat kazanır
+//     ("saat 5.12" → 05:12, "sabah 8.10" → 08:10).
+// Gerekçe: kimse buluşmayı 05:12'ye kurmuyor, ama ayın 5'i çok yazılıyor.
+// Maliyeti: "19.05'te" gibi bir metin 19 Mayıs sanılır. Hap çözümlenen günü
+// ve saati YAZDIĞI için kullanıcı tıklamadan önce yanlışı görebiliyor.
+
+/**
+ * Ay adı → ay numarası. Diakritiksiz yazımlar da kabul ediliyor.
+ *
+ * Dışa açık çünkü mock-classifier.js aynı listeyi ipucu taraması için
+ * kullanıyor. İki ayrı liste tutmak, birini güncelleyip diğerini unutmaya
+ * davetiye olurdu: çözümleyici anladığı halde sınıflandırıcının ipucu
+ * saymadığı bir tarih biçimi, hapın sessizce hiç çıkmaması demek.
+ */
+export const MONTH_NAME_TO_NUMBER = {
+  ocak: 1,
+  şubat: 2,
+  subat: 2,
+  mart: 3,
+  nisan: 4,
+  mayıs: 5,
+  mayis: 5,
+  haziran: 6,
+  temmuz: 7,
+  ağustos: 8,
+  agustos: 8,
+  eylül: 9,
+  eylul: 9,
+  ekim: 10,
+  kasım: 11,
+  kasim: 11,
+  aralık: 12,
+  aralik: 12,
+};
+
+/** "5 Aralık", "12 aralik 2026". */
+const MONTH_NAME_DATE_REGEX = new RegExp(
+  "(?<![\\p{L}\\p{N}])([0-3]?\\d)\\s+(" +
+    Object.keys(MONTH_NAME_TO_NUMBER).join("|") +
+    ")(?![\\p{L}])(?:\\s+(\\d{4}))?",
+  "u"
+);
+
+/** "5.12", "5/12", "5.12.2026", "5.12.26". */
+const NUMERIC_DATE_REGEX =
+  /(?<![\p{L}\p{N}])([0-3]?\d)[.\/]([01]?\d)(?:[.\/](\d{2,4}))?(?![\p{N}])/u;
+
+/**
+ * Tarihin ÖNÜNDE saat işareti var mı ("saat 5.12", "sabah 8.10").
+ *
+ * DAYPARTS'tan türetiliyor: gün bölümü sözcükleri tek yerde dursun.
+ */
+const TIME_MARKER_BEFORE_REGEX = new RegExp(
+  "(?:saat|" +
+    // "öğleden sonra" gibi iki sözcüklü bölümlerde araya birden çok boşluk
+    // girebiliyor; desende esnek bırakıyoruz.
+    Object.keys(DAYPARTS)
+      .map((name) => name.replace(/\s+/g, "\\s+"))
+      .join("|") +
+    ")[\\s'’]*$",
+  "u"
+);
+
+/** Ayın gün sayısı. Şubat için artık yıl kuralı tam olarak uygulanıyor. */
+function daysInMonth(year, month) {
+  const lengths = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+  if (month === 2 && (year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0))) {
+    return 29;
+  }
+
+  return lengths[month - 1] ?? 0;
+}
+
+/** İki haneli yılı 2000'li yıllara taşır. */
+function expandYear(raw) {
+  const year = Number(raw);
+  return year < 100 ? 2000 + year : year;
+}
+
+/**
+ * Metindeki AÇIK tarihi bulur.
+ *
+ * @param {string} text normalize edilmiş metin
+ * @param {{year:number, month:number, day:number}} sentCivil
+ * @returns {{ date: object, span: [number, number] }|null}
+ *   span, saat çözümlenirken bu aralığın maskelenmesi için gerekiyor:
+ *   maskelenmezse "5/12 saat 19:00" ifadesinde saat olarak 5.12 okunurdu.
+ */
+function findExplicitDate(text, sentCivil) {
+  const byName = text.match(MONTH_NAME_DATE_REGEX);
+
+  if (byName) {
+    const day = Number(byName[1]);
+    const month = MONTH_NAME_TO_NUMBER[byName[2]];
+    const year = byName[3] ? expandYear(byName[3]) : null;
+    const built = buildExplicitDate(day, month, year, sentCivil);
+
+    if (built) {
+      return { date: built, span: [byName.index, byName.index + byName[0].length] };
+    }
+    // Ay adı yazılmış ama gün geçersiz ("31 Şubat"): tarih yok, ama o
+    // aralıktaki sayıyı saat sanmamak için maskeliyoruz.
+    return { date: null, span: [byName.index, byName.index + byName[0].length] };
+  }
+
+  const byNumber = text.match(NUMERIC_DATE_REGEX);
+  if (!byNumber) return null;
+
+  const day = Number(byNumber[1]);
+  const month = Number(byNumber[2]);
+  const year = byNumber[3] ? expandYear(byNumber[3]) : null;
+  const span = [byNumber.index, byNumber.index + byNumber[0].length];
+
+  // Yıl yazılmamışsa ve önünde saat işareti varsa, kullanıcı saat demek
+  // istiyor. Yıl yazılmışsa tartışma yok: bu bir tarih.
+  if (year === null && TIME_MARKER_BEFORE_REGEX.test(text.slice(0, byNumber.index))) {
+    return null;
+  }
+
+  const built = buildExplicitDate(day, month, year, sentCivil);
+
+  if (!built) {
+    // Desen tuttu ama takvimde böyle bir gün yok ("31.02"). Saat olarak
+    // okunabiliyorsa ("19.00" → ay 00 geçersiz) dokunmuyoruz. Okunamıyorsa
+    // aralığı maskeliyoruz: yoksa "31.02'de" ifadesindeki "02'de" çıplak
+    // saat kuralına yakalanıp 02:00 olurdu — sessiz ve tamamen yanlış.
+    if (couldBeClock(byNumber[1], byNumber[2])) return null;
+
+    return { date: null, span };
+  }
+
+  return { date: built, span };
+}
+
+/**
+ * Çift, saat olarak da okunabilir mi ("19.00" → 19:00)?
+ *
+ * CLOCK_REGEX ile aynı ölçüt: saat 0-23, dakika İKİ haneli ve 0-59.
+ * Dakikanın iki haneli olması şart, çünkü "5.1" hiçbir zaman saat değildir.
+ */
+function couldBeClock(rawHour, rawMinute) {
+  const hour = Number(rawHour);
+  const minute = Number(rawMinute);
+
+  return (
+    rawMinute.length === 2 && hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59
+  );
+}
+
+/**
+ * Gün/ay/yıl üçlüsünü sivil tarihe çevirir; geçersizse null.
+ *
+ * Yıl verilmediyse ve tarih gönderilme gününden ÖNCEYSE gelecek yıla
+ * kaydırılıyor: buluşma niyeti geleceğe bakıyor, "5.1" aralık ayında
+ * yazıldığında geçen ocağı değil gelecek ocağı anlatıyor.
+ */
+function buildExplicitDate(day, month, year, sentCivil) {
+  if (!(month >= 1 && month <= 12)) return null;
+  if (!(day >= 1)) return null;
+
+  const resolvedYear = year ?? sentCivil.year;
+  if (day > daysInMonth(resolvedYear, month)) return null;
+
+  const candidate = { year: resolvedYear, month, day };
+
+  if (year === null && dayDifference(sentCivil, candidate) < 0) {
+    const nextYear = { year: resolvedYear + 1, month, day };
+    if (day > daysInMonth(nextYear.year, month)) return null;
+
+    return nextYear;
+  }
+
+  return candidate;
+}
+
+/** Tarihin kapladığı aralığı boşlukla doldurur; saat arayan onu görmesin. */
+function maskSpan(text, [start, end]) {
+  return text.slice(0, start) + " ".repeat(end - start) + text.slice(end);
+}
+
 // --- Tarih çözümleme ----------------------------------------------------
 
 /**
@@ -402,8 +592,17 @@ export function resolveDateTime(text, sentAt) {
 
   const sentCivil = civilPartsOf(sentAt);
 
-  const dateHint = resolveDate(normalized, sentCivil);
-  const timeHint = resolveTime(normalized);
+  // Açık tarih önce aranıyor ve bulunursa göreli ifadelerin önüne geçiyor:
+  // kullanıcı günü yazdıysa niyeti o. Ayrıca tarihin kapladığı aralık saat
+  // aramasından önce maskeleniyor, yoksa "5/12" saat olarak okunurdu.
+  const explicit = findExplicitDate(normalized, sentCivil);
+  const textForTime = explicit ? maskSpan(normalized, explicit.span) : normalized;
+
+  const dateHint = explicit?.date
+    ? { date: explicit.date, shift: "none" }
+    : resolveDate(normalized, sentCivil);
+
+  const timeHint = resolveTime(textForTime);
 
   // Ne tarih ne saat: takvime koyacak bir şey yok.
   if (!dateHint && !timeHint) return null;

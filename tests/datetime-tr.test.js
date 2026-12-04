@@ -319,3 +319,114 @@ describe("formatIstanbulDate", () => {
     assert.equal(formatIstanbulDate(at("2026-12-02T23:59:00+03:00")), "20261202");
   });
 });
+
+describe("açık tarih biçimleri", () => {
+  // Bu bölüm bir "bilinen eksik"i kapatıyor: "5.12'de buluşalım" önceden
+  // 05:12 olarak okunuyordu, çünkü saat seçicisi noktayı ayırıcı sayıyor.
+  //
+  // VERİLEN KARAR: noktalı/eğik çizgili bir çift GEÇERLİ BİR TARİH
+  // oluşturuyorsa tarih sayılıyor ("5.12" → 5 Aralık). "19.00" ya da "20.30"
+  // gibi çiftlerde sağ taraf ay olamadığı için saat okuması sürüyor.
+  // "saat" ya da bir gün bölümü sözcüğü öne gelirse yine saat kazanıyor
+  // ("saat 5.12" → 05:12). Bu bir yorum tercihi, ikisi de doğru olabilirdi;
+  // gerekçe: kimse buluşmayı 05:12'ye kurmuyor, ama ayın 5'i çok yazılıyor.
+
+  test("ay adıyla: 5 Aralık", () => {
+    const result = resolve("5 Aralık'ta buluşalım mı?");
+
+    assert.equal(result.start, at("2026-12-05T00:00:00+03:00"));
+    assert.equal(result.allDay, true);
+  });
+
+  test("ay adı + saat", () => {
+    const result = resolve("12 Aralık 19:00'da buluşalım");
+
+    assert.equal(result.start, at("2026-12-12T19:00:00+03:00"));
+    assert.equal(result.timeLabel, "19:00");
+    assert.equal(result.dayLabel, "12 Aralık");
+  });
+
+  test("ay adı diakritiksiz yazılabilir", () => {
+    const result = resolve("5 aralik 20:00 olur mu");
+
+    assert.equal(result.start, at("2026-12-05T20:00:00+03:00"));
+  });
+
+  test("tam tarih: 5.12.2026", () => {
+    const result = resolve("5.12.2026 tarihinde 20:00'de görüşelim");
+
+    assert.equal(result.start, at("2026-12-05T20:00:00+03:00"));
+  });
+
+  test("iki haneli yıl: 5.12.26", () => {
+    const result = resolve("5.12.26 14:00'te buluşalım");
+
+    assert.equal(result.start, at("2026-12-05T14:00:00+03:00"));
+  });
+
+  test("eğik çizgi: 5/12 + ayrı saat", () => {
+    const result = resolve("5/12 saat 19:00'da buluşalım");
+
+    assert.equal(result.start, at("2026-12-05T19:00:00+03:00"));
+  });
+
+  test("noktalı tarih tek başına: 25.12", () => {
+    const result = resolve("25.12'de buluşalım");
+
+    assert.equal(result.start, at("2026-12-25T00:00:00+03:00"));
+    assert.equal(result.allDay, true);
+  });
+
+  test("ESKİ KUSUR: 5.12 artık saat değil tarih", () => {
+    const result = resolve("5.12'de buluşalım");
+
+    assert.equal(result.start, at("2026-12-05T00:00:00+03:00"));
+    assert.equal(result.allDay, true);
+    assert.equal(result.timeLabel, null);
+  });
+
+  test("geçmiş tarih gelecek yıla kayıyor", () => {
+    // Referans an 1 Aralık 2026. "5.1" geçmiş değil, gelecek ocak.
+    const result = resolve("5.1'de buluşalım");
+
+    assert.equal(result.start, at("2027-01-05T00:00:00+03:00"));
+  });
+
+  test("'saat' öneki varsa saat okuması kazanır", () => {
+    const result = resolve("saat 5.12'de buluşalım");
+
+    assert.equal(result.timeLabel, "05:12");
+    assert.equal(result.allDay, false);
+  });
+
+  test("gün bölümü öneki varsa saat okuması kazanır", () => {
+    const result = resolve("sabah 8.10'da buluşalım");
+
+    assert.equal(result.timeLabel, "08:10");
+  });
+
+  test("ay olamayan çiftler saat kalıyor: 19.00", () => {
+    const result = resolve("19.00'da buluşalım");
+
+    assert.equal(result.start, at("2026-12-01T19:00:00+03:00"));
+    assert.equal(result.timeLabel, "19:00");
+  });
+
+  test("ay olamayan çiftler saat kalıyor: 20.30", () => {
+    const result = resolve("Yarın 20.30'da buluşalım");
+
+    assert.equal(result.start, at("2026-12-02T20:30:00+03:00"));
+  });
+
+  test("takvimde olmayan gün çözümlenmiyor", () => {
+    // 31 Şubat yok; saat olarak da okunamaz (31 geçerli bir saat değil).
+    assert.equal(resolve("31.02'de buluşalım"), null);
+  });
+
+  test("açık tarih, göreli ifadeye göre önceliklidir", () => {
+    // "yarın" da geçiyor ama kullanıcı tarihi açıkça yazmış.
+    const result = resolve("yarın değil 12 Aralık 19:00'da buluşalım");
+
+    assert.equal(result.start, at("2026-12-12T19:00:00+03:00"));
+  });
+});

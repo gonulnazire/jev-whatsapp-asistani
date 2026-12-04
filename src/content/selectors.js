@@ -116,6 +116,17 @@ export const MESSAGE_TAIL = {
   out: '[data-icon="tail-out"], [data-testid="tail-out"]',
 };
 
+/**
+ * Alıntı bloğu — bir mesaj alıntıyla yanıtlandığında eklenen kopya.
+ *
+ * 4 Aralık 2026 teşhis raporunda ilk kez görüldü (`quoted-message` ve
+ * `author` etiketleriyle, grup sohbeti olmadan). Bizim için önemi: alıntı
+ * bloğu mesajın KENDİ metni gibi görünen bir `selectable-text` taşıyor ve
+ * DOM'da gövdeden ÖNCE geliyor. "İlk eşleşmeyi al" diyen bir arama, yeni
+ * mesaj yerine alıntılanan eski metni döndürür.
+ */
+export const QUOTED_MESSAGE_SELECTOR = '[data-testid="quoted-message"]';
+
 /** Sanallaştırılmış (içeriği henüz yüklenmemiş) satırları ayırt etmek için. */
 export const VIRTUALIZED_SELECTOR = '[data-virtualized="true"]';
 
@@ -194,6 +205,45 @@ export function queryAllFirst(candidates, root = getDefaultRoot()) {
   }
 
   return [];
+}
+
+/**
+ * Aday seçicileri dener ama ALINTININ İÇİNDEKİ eşleşmeleri atlar.
+ *
+ * queryFirst'ten farkı yalnızca bu: mesajın kendi gövdesindeki ilk eşleşmeyi
+ * döndürüyor. Alıntılı yanıtlarda hem metin hem zaman damgası iki kez
+ * bulunuyor ve ikisinin de DOĞRU olanı gövdedeki.
+ *
+ * Bir adayın TÜM eşleşmeleri alıntının içindeyse sıradaki adaya geçiyoruz:
+ * daha geniş bir yedek seçici gövdede bir şey bulabilir. Hiçbiri tutmazsa
+ * null — "gövdede okunacak metin yok" demek, ki bu doğru cevap.
+ *
+ * @param {string[]} candidates
+ * @param {Element|null} node Mesaj düğümü (satır ya da balon)
+ * @returns {any|null}
+ */
+export function findOutsideQuote(candidates, node) {
+  if (!node || typeof node.querySelectorAll !== "function") return null;
+
+  for (const selector of candidates ?? []) {
+    let matches;
+
+    try {
+      matches = Array.from(node.querySelectorAll(selector));
+    } catch {
+      continue;
+    }
+
+    const outside = matches.find(
+      (element) =>
+        typeof element.closest !== "function" ||
+        element.closest(QUOTED_MESSAGE_SELECTOR) === null
+    );
+
+    if (outside) return outside;
+  }
+
+  return null;
 }
 
 /** Açık sohbetin panelini bulur. */

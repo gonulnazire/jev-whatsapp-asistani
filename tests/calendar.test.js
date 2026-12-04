@@ -331,3 +331,101 @@ describe("openInGoogleCalendar", () => {
     // saniye sonra serbest bırakıyor ve o çağrı test bittikten sonra geliyor.
   });
 });
+
+describe("buildIcsContent: RFC 5545 satır katlaması", () => {
+  const options = {
+    uid: "test-uid@jev.local",
+    now: Date.parse("2026-12-01T10:00:00+03:00"),
+  };
+
+  const uzunEvent = {
+    title:
+      "Buluşma: Kadıköy İskele Meydanı'ndaki büyük kahvecinin üst katı, " +
+      "köşedeki masa",
+    // Bilerek virgülsüz: escapeIcsText virgülü kaçırıyor ve bu test yalnızca
+    // katlamayı ölçmeli. Kaçırmanın kendi testleri ayrıca var.
+    location:
+      "Kadıköy İskele Meydanı yakınındaki büyük kahvecinin üst katındaki köşe masa",
+    start: Date.parse("2026-12-02T19:00:00+03:00"),
+    end: Date.parse("2026-12-02T20:00:00+03:00"),
+    allDay: false,
+  };
+
+  /** Fiziksel satırın RFC ölçüsü oktet (bayt), karakter değil. */
+  const oktet = (value) => Buffer.byteLength(value, "utf8");
+
+  /** RFC 5545 katlama açma: CRLF + tek boşluk silinir. */
+  const unfold = (ics) => ics.replace(/\r\n[ \t]/g, "");
+
+  test("hiçbir fiziksel satır 75 okteti geçmiyor", () => {
+    // Türkçe harfler 2 bayt olduğu için karakter saymak yetmez.
+    const ics = buildIcsContent(uzunEvent, options);
+
+    for (const line of ics.split("\r\n")) {
+      assert.ok(
+        oktet(line) <= 75,
+        `satır ${oktet(line)} oktet: ${line.slice(0, 40)}…`
+      );
+    }
+  });
+
+  test("uzun alanlar gerçekten katlanıyor", () => {
+    // RFC 5545'te katlama işareti TEK boşluk. İkinci bir boşluk görülürse o
+    // artık veridir (katlama bir kelime boşluğuna denk gelmişse olur) ve
+    // katlama açılınca geri gelmesi gerekir — onu aşağıdaki test ölçüyor.
+    const ics = buildIcsContent(uzunEvent, options);
+    const katlanmis = ics.split("\r\n").filter((line) => line.startsWith(" "));
+
+    assert.ok(katlanmis.length > 0, "uzun alanlar katlanmalıydı");
+  });
+
+  test("katlama açıldığında alanlar bozulmadan geri geliyor", () => {
+    // Asıl ölçüt bu: katlama bir biçim detayı, veri kaybı olmamalı.
+    const ics = buildIcsContent(uzunEvent, options);
+    const acilmis = unfold(ics);
+
+    assert.ok(
+      acilmis.includes(`LOCATION:${uzunEvent.location}`),
+      "yer adı katlama açılınca harfi harfine geri gelmeliydi"
+    );
+    assert.ok(
+      acilmis.includes("SUMMARY:Buluşma: Kadıköy İskele Meydanı'ndaki"),
+      "başlık katlama açılınca birleşmeliydi"
+    );
+  });
+
+  test("kısa alanlar katlanmıyor", () => {
+    const ics = buildIcsContent(
+      {
+        title: "Buluşma",
+        location: null,
+        start: Date.parse("2026-12-02T19:00:00+03:00"),
+        end: Date.parse("2026-12-02T20:00:00+03:00"),
+        allDay: false,
+      },
+      options
+    );
+
+    assert.ok(ics.includes("\r\nSUMMARY:Buluşma\r\n"));
+  });
+
+  test("çok baytlı karakter satır sonunda ikiye bölünmüyor", () => {
+    // 75. oktete bir Türkçe harfin ortası denk gelirse dosya bozulur.
+    const ics = buildIcsContent(
+      { ...uzunEvent, title: `Buluşma: ${"ğ".repeat(60)}` },
+      options
+    );
+
+    for (const line of ics.split("\r\n")) {
+      assert.ok(
+        !line.includes("\uFFFD"),
+        "bozuk karakter: çok baytlı harf bölünmüş"
+      );
+      assert.equal(
+        Buffer.from(line, "utf8").toString("utf8"),
+        line,
+        "satır kendi başına geçerli UTF-8 olmalı"
+      );
+    }
+  });
+});

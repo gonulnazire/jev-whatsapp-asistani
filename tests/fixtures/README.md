@@ -41,3 +41,4 @@ WhatsApp DOM'u değişip bir test ya da eklenti bozulduğunda:
 | `incoming-with-emoji.html` | Emoji `<img alt="...">` olarak geliyor, metne katılmalı |
 | `incoming-no-text.html` | Yalnızca görsel içeren mesaj (metin yok) |
 | `chat-panel-history.html` | Birden çok eski mesaj; observer'ın geçmişi atlaması için |
+| `incoming-quoted-reply.html` | Alıntılı yanıt: satırda iki metin bloğu var, okuyucu GÖVDEYİ almalı |

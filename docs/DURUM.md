@@ -1,6 +1,6 @@
 # Durum — Jev WhatsApp Eklentisi
 
-> Son güncelleme: **4 Aralık 2026**. Sürüm: `0.5.4` · 329 test geçiyor.
+> Son güncelleme: **4 Aralık 2026**. Sürüm: `0.5.5` · 358 test geçiyor.
 > Devam ederken önce bu dosyayı oku, sonra `CLAUDE.md`'yi.
 >
 > **Bu dosya mühendislik kaydıdır, tanıtım değil.** Eklentinin ne yaptığını
@@ -196,10 +196,52 @@ Kota öğrenilince `toJevState`'e metin uzunluğu sınırı da eklenmeli.
 - **Aşama 5 (aciliyet skoru):** kapsamı hiç konuşulmadı.
 - **Konum ve ödeme eylemleri:** ertelendi, kod yazılmadı.
 
+## 4 Aralık 2026'da kapatılan üç eksik
+
+Üçü de testle kapandı; hiçbiri tarayıcıda yeniden denenmedi (mantık testleri
+jsdom ve saf fonksiyon düzeyinde).
+
+**1. Alıntılı yanıtta yanlış metin okunuyordu.** `readMessage` satırdaki ilk
+`selectable-text` düğümünü alıyordu; alıntı DOM'da gövdeden önce geldiği için
+yeni mesaj yerine alıntılanan eski metin sınıflandırılıyordu. Kusur
+`tests/fixtures/incoming-quoted-reply.html` ile birebir üretildi (test ilk
+koşuda "Yarın saat 19:00'da…" okudu, oysa gövde "Olur, cumartesi 14:00…").
+Düzeltme `selectors.js` içindeki `findOutsideQuote`: metin ve zaman damgası
+artık alıntının dışından okunuyor.
+
+**2. `.ics` dosyası standart dışıydı.** RFC 5545 satırların 75 oktette
+katlanmasını istiyor; `DESCRIPTION` alanı tek başına bunu aştığı için üretilen
+HER dosya kurallara aykırıydı. `foldIcsLine` eklendi. Üç ayrıntı testle
+sabitlendi: ölçü karakter değil OKTET (Türkçe harfler 2 bayt), çok baytlı harf
+bölünmüyor, devam satırındaki boşluk da 75'e sayılıyor.
+
+**3. Açık tarih biçimleri desteklenmiyordu.** `"5.12'de buluşalım"` → 05:12
+okunuyordu. Artık `5 Aralık`, `5 aralik`, `5.12`, `5/12`, `5.12.2026`,
+`5.12.26` çözülüyor; geçmiş tarih yılsız yazılmışsa gelecek yıla kayıyor.
+`19.00` ve `20.30` saat kalıyor (ay 00/30 yok), `saat 5.12` ve `sabah 8.10`
+da saat kalıyor. Takvimde olmayan gün (`31.02`) hiç çözülmüyor — ayrıca o
+aralık maskeleniyor, yoksa "02'de" çıplak saat kuralına takılıp 02:00 olurdu.
+
+Aynı iş sınıflandırıcıda da yapıldı, yoksa çözümleyici anlasa bile güven skoru
+eşiği geçmez ve hap hiç çıkmazdı: `mock-classifier.js` artık açık tarihleri
+ipucu sayıyor. Ay adı sözlüğü `datetime-tr.js`ten import ediliyor (tek kaynak).
+**Ay adı yalnızca önünde gün sayısı varsa** tarih sayılıyor; "ocak", "aralık",
+"ekim" günlük sözcükler olduğu için aksi halde ön filtre (gizlilik kapısı)
+gereksiz genişler ve alakasız mesajlar cihazdan çıkardı.
+
 ## Bilinen eksikler
 
-- `"5.12'de buluşalım"` yanlış okunur (saat `05:12` sanılır). Açık tarih biçimleri desteklenmiyor.
-- `.ics` dosyasında RFC 5545 satır katlaması yok (uzun yer adlarında sorun çıkarabilir).
+- Grup sohbetlerinde `author` etiketi alıntılı yanıtlarda da çıkıyor; grup
+  varsayımını tek başına taşıyamaz (4 Aralık 2026 raporu).
+- Açık tarihlerde noktalı çift yoruma açık: `"19.05'te"` 19 Mayıs sanılır.
+  Verilen karar, geçerli gün.ay çiftini tarih saymak; "saat" öneki saat
+  okumasına döndürüyor. Hap çözümlenen günü yazdığı için kullanıcı yanlışı
+  tıklamadan görebiliyor.
+- Kozmetik: `"5.12'de"` ifadesinde sınıflandırıcı hem tarih hem saat ipucu
+  sayıyor ("12'de" çıplak saat kuralına da takılıyor). Güven skoru şişiyor
+  (0.75 yerine 0.95) ama hapın gösterdiği zamanı etkilemiyor: hap
+  `resolveDateTime`'dan geliyor, `entities` yalnızca hata ayıklama günlüğüne
+  yazılıyor.
 - Grup sohbetlerinde yön tespiti gerçek veriyle doğrulanmadı (`author` etiketi orada farklı davranabilir).
 - **ALINTILI YANITLARDA YANLIŞ METİN OKUNUYOR olabilir — denetlenmedi.**
   `readMessage`, satırdaki İLK `selectable-text` düğümünü okuyor

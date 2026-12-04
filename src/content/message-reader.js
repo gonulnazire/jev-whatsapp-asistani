@@ -22,6 +22,7 @@ import {
   STATUS_LABEL_PATTERN,
   queryFirst,
   queryAllFirst,
+  findOutsideQuote,
   sideFromRects,
 } from "./selectors.js";
 
@@ -439,11 +440,18 @@ export function readMessage(node) {
   const direction = readDirection(node);
   if (!direction) return null;
 
-  const textNode = queryFirst(SELECTORS.messageText, node);
+  // findOutsideQuote, queryFirst değil: alıntılı yanıtlarda satırın içinde
+  // iki metin bloğu var ve alıntı DOM'da önce geliyor. İlk eşleşmeyi almak,
+  // yeni mesaj yerine alıntılanan eski metni sınıflandırmak olurdu.
+  const textNode = findOutsideQuote(SELECTORS.messageText, node);
   const text = textNode ? extractText(textNode) : "";
   if (!text) return null;
 
-  const prePlainTextNode = queryFirst(SELECTORS.prePlainText, node);
+  // Zaman damgası için de aynısı geçerli — hatta daha önemlisi: alıntının
+  // saatini okumak "yarın"ı yanlış güne çözerdi. (4 Aralık 2026 raporunda
+  // 25 dolu satıra 25 data-pre-plain-text düştü, yani alıntılar bunu
+  // taşımıyor gibi; yine de o güne bel bağlamıyoruz.)
+  const prePlainTextNode = findOutsideQuote(SELECTORS.prePlainText, node);
   const parsedSentAt = parseSentAt(
     prePlainTextNode?.getAttribute(ATTRS.prePlainText)
   );

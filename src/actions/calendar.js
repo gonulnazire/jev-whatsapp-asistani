@@ -208,14 +208,64 @@ function escapeIcsText(value) {
 }
 
 /**
+ * RFC 5545 satır katlaması: fiziksel satır 75 OKTETİ geçemez.
+ *
+ * Üç ayrıntı, üçü de bir kez yanlış yapılırsa dosyayı bozuyor:
+ *
+ * 1. Ölçü karakter değil OKTET. Türkçe harfler UTF-8'de 2 bayt, yani
+ *    karakter saymak 75'i aşan satırlar üretirdi.
+ * 2. Çok baytlı bir harfin ORTASINDAN bölünemez. Bu yüzden dizgeyi kod
+ *    noktalarına göre geziyoruz (for...of), bayt bayt değil.
+ * 3. Devam satırları tek boşlukla başlıyor ve o boşluk da 75'e dahil, bu
+ *    yüzden ilk satır 75, sonrakiler 74 oktet alıyor.
+ *
+ * Katlama bir kaçış dizisinin ortasına düşebilir; RFC'ye göre sorun değil,
+ * çünkü okuyucu önce katlamayı açıp sonra ayrıştırıyor.
+ *
+ * @param {string} line Tek bir mantıksal satır
+ * @returns {string} Gerekiyorsa CRLF + boşlukla katlanmış hali
+ */
+function foldIcsLine(line) {
+  const encoder = new TextEncoder();
+  const limit = 75;
+
+  if (encoder.encode(line).length <= limit) return line;
+
+  const parts = [];
+  let current = "";
+  let octets = 0;
+  let budget = limit;
+
+  for (const character of line) {
+    const size = encoder.encode(character).length;
+
+    if (octets + size > budget) {
+      parts.push(current);
+      current = "";
+      octets = 0;
+      // Devam satırının başındaki boşluk da 75'e sayılıyor.
+      budget = limit - 1;
+    }
+
+    current += character;
+    octets += size;
+  }
+
+  parts.push(current);
+
+  return parts.join("\r\n ");
+}
+
+/**
  * .ics dosya içeriğini üretir.
  *
  * uid ve now parametre olarak alınıyor; böylece test edilebilir oluyor ve
  * üretim koduna test amaçlı bir kanca açmak gerekmiyor.
  *
- * Bilinen eksik: RFC 5545 satırların 75 oktetten sonra katlanmasını istiyor.
- * Katlamayı uygulamadım çünkü yaygın takvim uygulamaları uzun satırları kabul
- * ediyor ve .ics burada yedek yol. Bir uygulama dosyayı reddederse eklenecek.
+ * Satırlar RFC 5545'in istediği gibi 75 oktette katlanıyor (foldIcsLine).
+ * Daha önce katlanmıyordu: yaygın uygulamalar uzun satırları kabul ettiği için
+ * bir arıza görülmemişti, ama DESCRIPTION alanı tek başına 75 okteti aştığı
+ * için üretilen HER dosya standart dışıydı.
  *
  * @param {CalendarEvent} event
  * @param {{ uid?: string, now?: number }} [options]
@@ -252,8 +302,9 @@ export function buildIcsContent(event, options = {}) {
   ];
 
   // RFC 5545 satır sonu olarak CRLF şart; bazı uygulamalar LF'li dosyayı
-  // reddediyor.
-  return `${lines.join("\r\n")}\r\n`;
+  // reddediyor. Katlama satır başına uygulanıyor: her mantıksal satır kendi
+  // içinde bölünüyor, araya giren CRLF'ler zarfı bozmuyor.
+  return `${lines.map(foldIcsLine).join("\r\n")}\r\n`;
 }
 
 // --- Tarayıcı eylemleri (elle doğrulanıyor) ------------------------------

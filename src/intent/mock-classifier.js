@@ -10,6 +10,11 @@
 // Burada DOM, chrome API'si ya da ağ yok. Böylece node --test ile hiçbir
 // tarayıcı taklidi (jsdom vb.) gerekmeden test edilebiliyor.
 
+// Ay adı sözlüğü datetime-tr.js'te: tek kaynak. Çözümleyicinin anladığı bir
+// tarih biçimini burada ipucu saymamak, hapın sessizce hiç çıkmaması demek
+// olurdu (ön filtre de bu dosyadaki tarayıcıları kullanıyor).
+import { MONTH_NAME_TO_NUMBER } from "./datetime-tr.js";
+
 /**
  * @typedef {Object} Message
  * @property {string} text     Mesaj metni
@@ -118,6 +123,48 @@ const MEETING_CUE_REGEXES = MEETING_CUES.map(toWordRegex);
 const DATE_HINT_REGEXES = DATE_HINTS.map((hint) => [hint, toWordRegex(hint)]);
 const DAYPART_REGEXES = DAYPART_HINTS.map((hint) => [hint, toWordRegex(hint)]);
 
+/**
+ * Açık tarih biçimleri: "5.12", "5/12", "5.12.2026".
+ *
+ * Eşleşmenin gün.ay olarak GEÇERLİ olup olmadığı extractDateHints içinde
+ * denetleniyor; "19.00" (ay 00 yok) ve "31.02" (şubatın 31'i yok) tarih
+ * sayılmıyor. Böylece saat biçimleri ikinci kez tarih olarak puanlanmıyor.
+ */
+const NUMERIC_DATE_REGEX =
+  /(?<![\p{L}\p{N}])([0-3]?\d)[.\/]([01]?\d)(?:[.\/]\d{2,4})?(?![\p{N}])/gu;
+
+/**
+ * "5 Aralık", "12 aralik 2026".
+ *
+ * Gün sayısı ŞART. Ay adını tek başına ipucu saymak ön filtreyi gereksiz
+ * genişletirdi: "ocak", "aralık" ve "ekim" aynı zamanda günlük sözcükler
+ * ("ocakta görüşürüz", "iki ev arasındaki aralık dar"). Ön filtre bir
+ * gizlilik kapısı olduğu için her yanlış pozitif, cihazdan çıkmaması gereken
+ * bir mesajın Jev'e gitmesi anlamına gelir.
+ */
+const MONTH_NAME_DATE_REGEX = new RegExp(
+  "(?<![\\p{L}\\p{N}])([0-3]?\\d)\\s+(" +
+    Object.keys(MONTH_NAME_TO_NUMBER).join("|") +
+    ")(?![\\p{L}])",
+  "gu"
+);
+
+/** Ayın gün sayısı — "31.02" gibi takvimde olmayan günleri elemek için. */
+const MONTH_LENGTHS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+/**
+ * Gün.ay çifti takvimde olabilir mi?
+ *
+ * Şubat için 29 kabul ediliyor: burada yıl bilgisi yok ve ipucu taramasının
+ * işi ayıklamak değil "bu bir tarih olabilir" demek. Artık yıl denetimini
+ * datetime-tr.js yapıyor.
+ */
+function isPlausibleDayMonth(day, month) {
+  if (!(month >= 1 && month <= 12)) return false;
+
+  return day >= 1 && day <= MONTH_LENGTHS[month - 1];
+}
+
 /** "19:00" ve "20.30" biçimleri. */
 const CLOCK_REGEX = /(?<![\p{L}\p{N}])([01]?\d|2[0-3])[:.]([0-5]\d)(?![\p{N}])/gu;
 
@@ -220,6 +267,27 @@ export function extractTimeHints(text) {
 export function extractDateHints(text) {
   const list = createClaimList();
 
+  // 1) Açık tarihler önce sahiplenilsin ki "5 aralık" ifadesindeki gün
+  //    sayısı başka bir tarayıcıya kapılmasın.
+  for (const match of text.matchAll(MONTH_NAME_DATE_REGEX)) {
+    const day = Number(match[1]);
+    const month = MONTH_NAME_TO_NUMBER[match[2]];
+
+    if (!isPlausibleDayMonth(day, month)) continue;
+
+    list.claim(`${day}.${month}`, match.index, match.index + match[0].length);
+  }
+
+  for (const match of text.matchAll(NUMERIC_DATE_REGEX)) {
+    const day = Number(match[1]);
+    const month = Number(match[2]);
+
+    if (!isPlausibleDayMonth(day, month)) continue;
+
+    list.claim(`${day}.${month}`, match.index, match.index + match[0].length);
+  }
+
+  // 2) Göreli ifadeler: "yarın", "cuma", "hafta sonu".
   for (const [hint, regex] of DATE_HINT_REGEXES) {
     for (const match of text.matchAll(regex)) {
       list.claim(hint, match.index, match.index + match[0].length);
