@@ -1,15 +1,18 @@
 # Durum — Jev WhatsApp Eklentisi
 
-> Projeye ara verildiğinde yazıldı. Son commit: `b22f059` · Sürüm: `0.5.2` · 323 test geçiyor.
+> Son güncelleme: **4 Aralık 2026**. Sürüm: `0.5.2` · 323 test geçiyor.
 > Devam ederken önce bu dosyayı oku, sonra `CLAUDE.md`'yi.
+>
+> **Bu dosya mühendislik kaydıdır, tanıtım değil.** Eklentinin ne yaptığını
+> öğrenmek için depo kökündeki `README.md`'ye bak.
 
 ## Nerede kaldık
 
 | Aşama | Durum | Not |
 |---|---|---|
 | 0 — İskelet | ✅ Bitti | Tarayıcıda doğrulandı |
-| 1 — Mock sınıflandırıcı + hap | ✅ Kod bitti | **Hap tarayıcıda hiç görülmedi** |
-| 2 — MutationObserver | ✅ Kod bitti | Tarayıcıda kısmen doğrulandı |
+| 1 — Mock sınıflandırıcı + hap | ✅ Kod bitti | Hap tarayıcıda henüz görülmedi — adım A4 bekliyor |
+| 2 — MutationObserver | ✅ Bitti | **4 Aralık 2026'da tarayıcıda doğrulandı** (aşağı bak) |
 | 3 — Takvime ekleme | ✅ Kod bitti | Google Takvim sekmesi açıldığı görüldü |
 | 4 — Gerçek Jev bağlantısı | 🟡 Kısmi | **Jev API belgeleri bekleniyor** |
 | 5 — Aciliyet skoru | ⬜ Başlanmadı | Kapsamı konuşulacak |
@@ -17,16 +20,19 @@
 
 ## Sıradaki iş: tarayıcıda doğrulama
 
-Kodun tamamı yazıldı ama **uçtan uca hiç çalıştığı görülmedi**. Son oturumda WhatsApp'ın DOM'u değiştiği anlaşıldı ve uyum sağlandı; düzeltmelerden sonraki ilk deneme yapılmadı.
+4 Aralık 2026'da ilk iki adım tarayıcıda geçti: seçiciler gerçek DOM'da tutuyor ve observer bağlanıyor (ölçümler aşağıda). Kalan adımlar **A4'ten itibaren** hâlâ doğrulanmadı — hap ekranda henüz görülmedi.
 
 Kurulum: `chrome://extensions` → Geliştirici modu → Paketlenmemiş öğe yükle → bu klasör.
 **Her kod değişikliğinden sonra: eklenti kartında ↻, sonra WhatsApp sekmesinde F5.**
 
 ### Doğrulanacaklar (sırayla)
 
-1. **Observer tek seferde bağlanıyor mu?**
-   Konsolda `[Jev] Observer bağlandı. N geçmiş mesaj işaretlendi` **bir kez** görünmeli.
-   Tekrar tekrar "yeniden bağlandı" yazıyorsa ya da N=0 ise dur, daha ileri gitme.
+1. ✅ **Observer tek seferde bağlanıyor mu?** — *4 Aralık 2026'da geçti.*
+   Konsolda `[Jev] Observer bağlandı. 18 geçmiş mesaj işaretlendi` görüldü.
+   `N = 18`, sıfır değil; tekrarlanan yeniden bağlanma bildirilmedi.
+   (18'in ekrandaki 100 satırdan küçük olması kusur değil: tohumlama bağlanma
+   anındaki ekrana göre yapılıyor, geri kalanı 5 dakikalık `MAX_MESSAGE_AGE_MS`
+   kapısı eliyor.)
 
 2. **Hap görünüyor mu?** `Ctrl+Shift+Y` → giriş kutusunun üstünde hap belirmeli.
    15 sn sonra kaybolur · yazmaya başlayınca kaybolur · ESC kapatır · Tab+Enter çalışır.
@@ -43,6 +49,39 @@ Kurulum: `chrome://extensions` → Geliştirici modu → Paketlenmemiş öğe y�
 7. **`.ics` iniyor mu?** `.ics` düğmesi → dosya inmeli, takvim uygulamasında doğru görünmeli.
 
 8. **Options sayfası** → eklenti kartı → Ayrıntılar → Uzantı seçenekleri. İzin akışı ve anahtar kaydı denenmedi.
+
+### Doğrulanmış DOM gerçekleri (4 Aralık 2026, `Ctrl+Shift+G` raporu)
+
+Teşhis raporu, 100 satırlık gerçek bir sohbette şunları ölçtü:
+
+| Seçici / alan | Değer | Sonuç |
+|---|---|---|
+| `div[data-testid^="conv-msg-"]` | 100 | Birincil seçici çalışıyor |
+| `div[data-id]` | 100 | **Aynı düğümler** — kimlik okuması güvenli |
+| `data-id` biçimi | düz onaltılık (`ACB9505E...`) | `parseMessageId` destekliyor |
+| `[data-testid="selectable-text"]` | 38 | Metin okunuyor |
+| `[data-pre-plain-text]` | 32 | Gönderilme zamanı okunuyor |
+| `tail-in` / `tail-out` | var | Yön zincirinin 3. halkası çalışıyor |
+| `#main` | 1 | Observer hedefi yerinde |
+
+**Kapanan risk:** Bu dosyanın önceki sürümü, boru hattının "mesaj düğümü hem
+`data-testid` hem `data-id` taşıyor" varsayımına yaslandığını ve varsayım
+tutmazsa hapın **sessizce** hiç çıkmayacağını yazıyordu. Varsayım gerçek DOM'da
+tutuyor; kimliği `data-testid`'den türeten fallback'e gerek kalmadı.
+
+**Yön zincirinin ilk iki halkası artık ölü** (kod değişikliği gerekmiyor, zincir
+tam bu durum için yazılmıştı):
+
+- `parseDirection(data-id)` → `null`: yeni düz kimlik biçiminde `false_`/`true_`
+  öneki yok, yani `data-id` yön bilgisi taşımıyor.
+- `directionFromClass` → `null`: `div.message-in` = **0**, `div.message-out` = **0**.
+
+Yön bu yüzden tamamen şu zincirden geliyor: `tail-in`/`tail-out` → önceki satırdan
+miras → geometri (`side`) → teslim durumu. Rapor üçünün de veri taşıdığını
+gösterdi. **A6 adımı (kendi mesajım hapı tetiklemiyor) asıl bunu test ediyor.**
+
+`#main div[role="application"]` = 0, yani o seçici ölü — ama `selectors.js:46`'da
+bilinçli bir yedek olarak duruyor, aday listesinde sırası gelince atlanıyor.
 
 ### Bir şey bozulursa
 
