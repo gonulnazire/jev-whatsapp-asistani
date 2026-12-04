@@ -45,7 +45,12 @@ import {
   downloadIcs,
 } from "../actions/calendar.js";
 
-const VERSION = "0.5.2";
+// Tek kaynak manifest.json. Daha önce burada elle tutulan bir sabit vardı ve
+// manifest'ten ayrışırsa konsol yalan söylüyordu — "eklentiyi yeniledim mi?"
+// sorusunun cevabı bu satır olduğu için en pahalı hata türü oydu.
+// globalThis.chrome testlerde (jsdom) bulunmayabilir; yedek değer onun için.
+const VERSION =
+  globalThis.chrome?.runtime?.getManifest?.()?.version ?? "bilinmiyor";
 
 /**
  * Service worker'dan alınan ayar özeti (API anahtarı İÇERMEZ).

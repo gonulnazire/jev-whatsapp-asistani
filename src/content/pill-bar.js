@@ -10,10 +10,17 @@
 // API çağrısı yok. Sebep: formatPillLabel'ı node --test ile test edebilmek.
 // Tarayıcıya özgü her şey fonksiyonların İÇİNDE.
 
-import { findComposerFooter, findMessageInput } from "./selectors.js";
+import {
+  findComposerFooter,
+  findMessageInput,
+  PILL_HOST_ID,
+} from "./selectors.js";
 
-/** Kapsayıcımızın id'si. Hata ayıklarken DOM'da aramak için. */
-const HOST_ID = "jev-pill-host";
+/**
+ * Kapsayıcımızın id'si. Teşhis (describePillPlacement) aynı düğümü arıyor,
+ * bu yüzden sabit selectors.js'te tek yerde duruyor.
+ */
+const HOST_ID = PILL_HOST_ID;
 
 /** Hap kendiliğinden kaybolma süresi (CLAUDE.md açık soru 4: 15 saniye). */
 const AUTO_HIDE_MS = 15_000;

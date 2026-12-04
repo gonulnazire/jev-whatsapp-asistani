@@ -120,6 +120,15 @@ export const MESSAGE_TAIL = {
 export const VIRTUALIZED_SELECTOR = '[data-virtualized="true"]';
 
 /**
+ * Hap kapsayıcımızın id'si.
+ *
+ * Bu bir WhatsApp seçicisi değil, bizim kendi düğümümüz — ama hem pill-bar.js
+ * (çizerken) hem teşhis (yerini ölçerken) kullanıyor. İki yerde ayrı ayrı
+ * yazılsa biri değişip diğeri unutulabilirdi.
+ */
+export const PILL_HOST_ID = "jev-pill-host";
+
+/**
  * getAttribute ile okunan öznitelik adları.
  *
  * Bunlar da birer DOM bağımlılığı olduğu için kural 6 gereği burada duruyorlar:
@@ -432,6 +441,126 @@ function rowSignature(row) {
 }
 
 /**
+ * Bir düğümün kimliği: yalnızca yapı bilgisi, metin DEĞİL.
+ *
+ * Sınıf adları WhatsApp tarafından karartıldığı için rapora yazılmıyor,
+ * yalnızca sayısı veriliyor — okunabilir bir bilgi taşımıyorlar.
+ */
+function describeNode(node) {
+  if (!node || typeof node.tagName !== "string") return null;
+
+  const classNames = typeof node.className === "string" ? node.className : "";
+
+  return {
+    etiket: node.tagName.toLowerCase(),
+    id: node.id || null,
+    testid: node.getAttribute?.("data-testid") ?? null,
+    rol: node.getAttribute?.("role") ?? null,
+    sinifSayisi: classNames.trim() ? classNames.trim().split(/\s+/).length : 0,
+  };
+}
+
+/** Ekran koordinatları; ondalık gürültüsü raporu okunmaz hale getiriyordu. */
+function rectOf(node) {
+  if (typeof node?.getBoundingClientRect !== "function") return null;
+
+  const rect = node.getBoundingClientRect();
+
+  return {
+    ust: Math.round(rect.top),
+    alt: Math.round(rect.bottom),
+    sol: Math.round(rect.left),
+    genislik: Math.round(rect.width),
+    yukseklik: Math.round(rect.height),
+  };
+}
+
+/**
+ * Yerleşimi belirleyen hesaplanmış stiller.
+ *
+ * Hapın neden yanlış yerde çıktığı sorusunun cevabı büyük ihtimalle burada:
+ * mesaj listesi normal akıştan çıkmışsa (position: absolute) araya eklenen
+ * kardeş düğüm yukarı fırlar.
+ */
+function styleOf(node) {
+  const view = node?.ownerDocument?.defaultView;
+  if (!node || typeof view?.getComputedStyle !== "function") return null;
+
+  try {
+    const style = view.getComputedStyle(node);
+
+    return {
+      position: style.position,
+      display: style.display,
+      flexDirection: style.flexDirection,
+      order: style.order,
+      top: style.top,
+      bottom: style.bottom,
+      height: style.height,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Hap kapsayıcısının DOM'da nereye düştüğünü ölçer.
+ *
+ * Neden gerekli: pill-bar.js kapsayıcıyı footer'ın hemen ÖNCESİNE ekliyor
+ * (`parent.insertBefore(host, footer)`), ama 4 Aralık 2026'da gerçek
+ * tarayıcıda hap sohbetin en üstünde çıktı. Bu bölüm iki olasılığı
+ * birbirinden ayırıyor: ekleme noktası mı yanlış, yoksa ekleme doğru da
+ * WhatsApp'ın düzeni mi beklediğimiz gibi değil.
+ *
+ * GİZLİLİK: hiçbir metin içeriği okunmuyor — yalnızca etiket adları,
+ * öznitelikler ve ölçüler.
+ *
+ * @param {ParentNode} [root]
+ */
+export function describePillPlacement(root = getDefaultRoot()) {
+  if (!root || typeof root.querySelector !== "function") {
+    return { durum: "kök yok" };
+  }
+
+  const host = root.querySelector(`#${PILL_HOST_ID}`);
+  const footer = findComposerFooter(root);
+
+  if (!host) {
+    return {
+      durum: "hap kapsayıcısı DOM'da yok — hiç çizilmemiş ya da silinmiş",
+      footerBulundu: Boolean(footer),
+    };
+  }
+
+  const parent = host.parentElement;
+  const siblings = parent ? Array.from(parent.children) : [];
+
+  return {
+    durum: "kapsayıcı var",
+    gizliMi: host.hidden === true,
+    footerinHemenOncesindeMi:
+      footer !== null && host.nextElementSibling === footer,
+    ebeveyn: describeNode(parent),
+    hostSirasi: siblings.indexOf(host),
+    footerSirasi: footer ? siblings.indexOf(footer) : -1,
+    kardesSayisi: siblings.length,
+    kardesler: siblings.slice(0, 10).map(describeNode),
+    olculer: {
+      host: rectOf(host),
+      footer: rectOf(footer),
+      mesajListesi: rectOf(findMessageList(root)),
+      panel: rectOf(findChatPanel(root)),
+    },
+    stiller: {
+      ebeveyn: styleOf(parent),
+      host: styleOf(host),
+      footer: styleOf(footer),
+      mesajListesi: styleOf(findMessageList(root)),
+    },
+  };
+}
+
+/**
  * DOM teşhis raporu üretir.
  *
  * counts:   her hedef için, her aday seçicinin kaç düğüm eşleştirdiği.
@@ -493,5 +622,6 @@ export function describeDom(root = getDefaultRoot()) {
     // SON 20 dolu satır: en yeni mesajlar listenin sonunda.
     rows: rendered.slice(-20).map(rowSignature),
     outline: sample ? outlineElement(sample) : "kök bulunamadı",
+    hapYerlesimi: describePillPlacement(root),
   };
 }
