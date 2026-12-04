@@ -31,7 +31,7 @@
 (göreli ifadeler + açık tarihler), hap arayüzü (Shadow DOM, yerleşim, kapanma
 kuralları), Google Takvim linki, RFC 5545 uyumlu `.ics`, ayarlar ve options
 sayfası, Jev'e giden taşıma katmanı (1 sn zaman aşımı, HTTP hata türleri,
-yanıt şekli doğrulaması, gönderilen alanların kısıtlanması). 358 test.
+yanıt şekli doğrulaması, gönderilen alanların kısıtlanması). 369 test.
 
 **Bilerek yapılmayan:**
 
@@ -304,18 +304,9 @@ gereksiz genişler ve alakasız mesajlar cihazdan çıkardı.
   `resolveDateTime`'dan geliyor, `entities` yalnızca hata ayıklama günlüğüne
   yazılıyor.
 - Grup sohbetlerinde yön tespiti gerçek veriyle doğrulanmadı (`author` etiketi orada farklı davranabilir).
-- **ALINTILI YANITLARDA YANLIŞ METİN OKUNUYOR olabilir — denetlenmedi.**
-  `readMessage`, satırdaki İLK `selectable-text` düğümünü okuyor
-  (`queryFirst`). Bir mesaj alıntıyla yanıtlanınca satırın içinde iki metin
-  bloğu oluyor ve alıntı DOM'da önce geliyor; o zaman eklenti yeni mesajı
-  değil alıntılanan eski metni sınıflandırır. 4 Aralık 2026 raporundaki
-  dolaylı kanıt: 25 dolu satır ve 25 `data-pre-plain-text` varken
-  `selectable-text` sayısı **27**, `.copyable-text span[dir]` sayısı **29**;
-  fazlalık, `quoted-message` taşıyan satırlara denk düşüyor.
-  Kesinleştirme (eklenti konsolunda tek satır):
-  `document.querySelectorAll('[data-testid="quoted-message"] [data-testid="selectable-text"]').length`
-  Sıfırdan büyükse kusur gerçek; düzeltmesi `messageText` aramasını
-  `quoted-message` bloğunun dışına sınırlamak.
+- Alıntılı yanıt kusuru **kapatıldı** (bkz. "kapatılan dört eksik" §1), ama
+  düzeltme yalnızca fixture üzerinde doğrulandı; gerçek bir alıntılı yanıtta
+  denenmedi.
 - `optional_host_permissions` bildirimi `https://*/*` — verilen izin dar ama bildirim geniş. Jev alan adı öğrenilince daraltılmalı.
 
 ## Mimariyle ilgili bilinmesi gerekenler

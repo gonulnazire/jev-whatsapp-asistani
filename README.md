@@ -11,7 +11,7 @@ balonların içine hiçbir şey yazmaz, hiçbir mesajı otomatik göndermez.
 
 **Durum (4 Aralık 2026, `0.6.1`):** Kapsam **yerel mock sınıflandırıcıyla kapatıldı.**
 Niyet algılama, tarih/saat çözümleme, hap arayüzü, Google Takvim ve `.ics` yolları
-çalışıyor ve 358 testi var. Jev bağlantısının **yalnızca istek/yanıt şeması** boş:
+çalışıyor ve 369 testi var. Jev bağlantısının **yalnızca istek/yanıt şeması** boş:
 API belgeleri olmadığı için uydurulmadı (ayrıntı: "Jev nerede"). Hangi adımların
 gerçek tarayıcıda doğrulandığı `docs/DURUM.md` içinde madde madde yazılı.
 
