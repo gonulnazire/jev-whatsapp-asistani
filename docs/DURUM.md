@@ -1,6 +1,6 @@
 # Durum — Jev WhatsApp Eklentisi
 
-> Son güncelleme: **4 Aralık 2026**. Sürüm: `0.6.1` · 369 test geçiyor.
+> Son güncelleme: **4 Aralık 2026**. Sürüm: `0.6.2` · 381 test geçiyor.
 > Devam ederken önce bu dosyayı oku, sonra `CLAUDE.md`'yi.
 >
 > **KAPSAM KAPATILDI (4 Aralık 2026).** Jev API belgeleri gelmedi ve proje
@@ -31,7 +31,7 @@
 (göreli ifadeler + açık tarihler), hap arayüzü (Shadow DOM, yerleşim, kapanma
 kuralları), Google Takvim linki, RFC 5545 uyumlu `.ics`, ayarlar ve options
 sayfası, Jev'e giden taşıma katmanı (1 sn zaman aşımı, HTTP hata türleri,
-yanıt şekli doğrulaması, gönderilen alanların kısıtlanması). 369 test.
+yanıt şekli doğrulaması, gönderilen alanların kısıtlanması). 381 test.
 
 **Bilerek yapılmayan:**
 
@@ -48,6 +48,38 @@ yanıt şekli doğrulaması, gönderilen alanların kısıtlanması). 369 test.
 
 Kurulum: `chrome://extensions` → Geliştirici modu → Paketlenmemiş öğe yükle → bu klasör.
 **Her kod değişikliğinden sonra: eklenti kartında ↻, sonra WhatsApp sekmesinde F5.**
+
+### Saha hatası ve düzeltmesi: "gelen mesajda hap çıkmıyor" (4 Aralık 2026)
+
+Gerçek mesaj: **"Yarın 17.30 da balık yemeye gidiyo muyuz?"** → hap çıkmadı.
+
+Ölçüm (tahmin değil, boru hattı yerelde koşuldu):
+
+```
+ön filtre : GEÇTİ (date + time)
+niyet     : meeting, confidence 0.65
+eşik      : 0.70  →  gösterilmedi
+```
+
+Tarih 0.3 + saat 0.35 = 0.65; eksik olan 0.45'lik **buluşma ipucu**. Sözlükte
+yalnızca "buluşalım/görüşelim" ailesi vardı; Türkçenin en sık davet biçimi olan
+**"…-elim mi" / "…-iyo muyuz"** yoktu. Sözlüğe istek/soru kipindeki davet
+kalıpları eklendi (gidelim, gidiyo muyuz, çıkalım, içelim, yiyelim, takılalım,
+toplanalım, toplantı, davet…). Düz haber kipi **bilerek dışarıda**: "annem
+yarın 17:00'de gidiyor" hâlâ hap çıkarmıyor ve bunun testi var.
+
+Sözlük prefilter ile paylaşıldığı için gizlilik kapısı da aynı ölçüde genişledi
+— bu zorunlu, çünkü ön filtre sınıflandırıcıdan dar olamaz (değişmez kural).
+
+**Eşiği düşürmek (0.7 → 0.6) bilerek yapılmadı:** o yol tarih+saat taşıyan her
+cümleye hap çıkarırdı ("faturayı yarın 17:00'ye kadar öde").
+
+**Yeni araç: `jevTest.sonlar(5)`.** Hapın çıkmamasının sekiz ayrı nedeni var ve
+hepsi `console.debug`'a yazılıyor — Chrome bunları "Default levels"ta
+**gizliyor**, yani "hiç log yok" bilgisi hiçbir şey ifade etmiyordu. Araç son
+satırları `readMessage` gözüyle tablolar: yön, yaş, işaretli mi, filtre
+kategorileri, puan ve **hangi kapıda durduğu**. Mesaj metni yazılmaz (yalnızca
+karakter sayısı) ve puanlama yerel mock'la yapılır, ağa çıkılmaz.
 
 ### Doğrulanacaklar (sırayla)
 
@@ -324,7 +356,7 @@ Bunlar CLAUDE.md'deki plandan **sapmalar**, nedenleriyle:
 ## Komutlar
 
 ```bash
-npm test          # 369 test, bağımlılık gerektirmeyen node --test
+npm test          # 381 test, bağımlılık gerektirmeyen node --test
 ```
 
 Tarayıcıda, eklenti bağlamında (`top` menüsünden eklentiyi seç):
@@ -337,6 +369,7 @@ jevTest.prefilter("...")  // ön filtre geçirir mi
 jevTest.event("...")      // çözümlenen tarih/saat
 jevTest.url("...")        // takvim linki (sekme açmadan)
 jevTest.try("...")        // tüm boru hattı
+jevTest.sonlar(5)         // son satırlar hangi kapıda durdu (metin yazmaz)
 ```
 
 Konsola yazmadan: `Ctrl+Shift+Y` hapı test eder, `Ctrl+Shift+G` teşhis raporunu panoya kopyalar.

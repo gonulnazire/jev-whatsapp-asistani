@@ -185,3 +185,47 @@ describe("açık tarih biçimleri ipucu sayılıyor", () => {
     assert.deepEqual(extractDateHints(normalizeText("31.02 buluşalım")), []);
   });
 });
+
+describe("davet kalıpları (4 Aralık 2026 saha hatası)", () => {
+  // GERÇEK OLAY: tarayıcıda "Yarın 17.30 da balık yemeye gidiyo muyuz?"
+  // mesajı geldi ve hap ÇIKMADI. Nedeni ölçüldü: tarih (0.3) + saat (0.35)
+  // = 0.65, hapın eşiği 0.7. Eksik olan 0.45'lik buluşma ipucuydu —
+  // sözlükte yalnızca "buluşalım/görüşelim" ailesi vardı, Türkçede en sık
+  // kullanılan davet biçimi olan "…-elim mi / …-iyo muyuz" yoktu.
+  //
+  // Eklenen kalıplar bilerek İSTEK/SORU kipinde: "gidelim", "gidiyo muyuz"
+  // davet bildirir, ama düz haber kipi ("annem gidiyor") bildirmez. Sözlüğü
+  // düz kipe açmak, zaman taşıyan her cümleyi buluşma sanmaya götürürdü.
+
+  const ornekler = [
+    "Yarın 17.30 da  balık yemeye gidiyo muyuz?",
+    "Yarın 17.30 da balık yemeye gidiyor muyuz?",
+    "Yarın 19:00'da yemeye gidelim mi?",
+    "Cumartesi 14:00'te çıkalım mı?",
+    "Yarın 20:00'de kahve içelim mi?",
+    "Haftaya salı 15:00'te toplantı var",
+  ];
+
+  for (const text of ornekler) {
+    test(`eşiği geçiyor: ${text}`, () => {
+      const result = classify({ text });
+
+      assert.equal(result.intent, "meeting");
+      assert.ok(
+        result.confidence >= 0.7,
+        `confidence 0.7'nin altında kaldı: ${result.confidence}`
+      );
+    });
+  }
+
+  test("düz haber kipi davet sayılmıyor", () => {
+    // Sınırı burada çiziyoruz: "gidiyor" tek başına ipucu DEĞİL. Olsaydı
+    // "annem yarın 17:00'de gidiyor" cümlesi hap çıkarırdı.
+    const result = classify({ text: "Annem yarın 17:00'de gidiyor" });
+
+    assert.ok(
+      result.confidence < 0.7,
+      `düz haber cümlesi eşiği geçti: ${result.confidence}`
+    );
+  });
+});

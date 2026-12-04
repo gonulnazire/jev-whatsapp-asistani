@@ -51,7 +51,23 @@ const MEETING_LABEL_FLOOR = 0.6;
 
 // --- İpucu sözlükleri ----------------------------------------------------
 
-/** Buluşma niyeti bildiren kalıplar. */
+/**
+ * Buluşma niyeti bildiren kalıplar.
+ *
+ * SEÇİM ÖLÇÜTÜ — sözlüğe eklerken buna uy: yalnızca İSTEK ya da SORU kipi.
+ * "gidelim", "gidiyo muyuz", "çıkalım mı" bir öneri bildirir; düz haber kipi
+ * ("annem gidiyor", "toplantıdan çıktım") bildirmez. Düz kipe açmak, zaman
+ * taşıyan hemen her cümleyi buluşma sanmaya götürür ve hap gürültüye dönerdi.
+ *
+ * Bu sözlük prefilter.js ile PAYLAŞILIYOR, yani buraya eklenen kalıp aynı
+ * zamanda gizlilik kapısını da genişletiyor. Bu bilinçli ve zorunlu: ön filtre
+ * sınıflandırıcıdan dar olamaz (bkz. prefilter.js'teki tasarım notu ve
+ * tests/prefilter.test.js'teki "DEĞİŞMEZ KURAL"). Genişleme yine de dar
+ * tutuldu — eklenen kalıpların hepsi gerçekten buluşma önerisi cümleleri.
+ *
+ * "-iyo" yazımları (gidiyo, gidiyo muyuz) bilerek var: WhatsApp'ta konuşma
+ * dili yazılıyor ve saha hatası tam bu biçimde geldi.
+ */
 const MEETING_CUES = [
   "buluşalım",
   "buluşuruz",
@@ -66,10 +82,28 @@ const MEETING_CUES = [
   "görüşebilir",
   "uğrarım",
   "uğrasam",
+  "uğrayalım",
   "randevu",
+  "toplantı",
+  "toplantıya",
+  "davet",
   "müsait misin",
   "uygun musun",
   "gelebilir misin",
+  // Davet kipi: "…-elim / …-alım" (istek) ve "…-iyo muyuz" (soru).
+  // 4 Aralık 2026'da gerçek bir mesaj bu boşluğa düştü ve hap çıkmadı.
+  "gidelim",
+  "gidiyo muyuz",
+  "gidiyor muyuz",
+  "gidecek miyiz",
+  "gelelim",
+  "gelsene",
+  "çıkalım",
+  "yiyelim",
+  "içelim",
+  "takılalım",
+  "oturalım",
+  "toplanalım",
 ];
 
 /** Tarih bildiren kalıplar. Sıra önemsiz; eşleşmeler konuma göre sıralanır. */

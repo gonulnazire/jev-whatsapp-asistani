@@ -126,6 +126,12 @@ describe("DEĞİŞMEZ KURAL: filtre sınıflandırıcıdan dar olamaz", () => {
     "Pazartesi 10:00'da görüşelim",
     "Gece 11'de uygun musun",
     "Öğleden sonra randevu alalım",
+    // Davet kalıpları (4 Aralık 2026'da eklendi). Sözlük paylaşıldığı için
+    // bunların filtreden de geçmesi ZORUNLU; geçmezse filtre
+    // sınıflandırıcıdan dar kalır ve hap sessizce çıkmaz.
+    "Yarın 17.30 da balık yemeye gidiyo muyuz?",
+    "Cumartesi 14:00'te çıkalım mı?",
+    "Haftaya salı 15:00'te toplantı var",
     "Hafta sonu ne yapıyorsun",
     "Gelecek hafta çarşamba",
     "saat 15 civarı",

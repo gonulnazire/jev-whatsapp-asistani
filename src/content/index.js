@@ -22,6 +22,10 @@ import {
   CONFIDENCE_THRESHOLD,
 } from "../intent/classifier.js";
 import * as jevClassifier from "../intent/jev-classifier.js";
+// Teşhiste bilerek MOCK kullanılıyor: tanılama aracı hiçbir koşulda ağa
+// çıkmamalı. Jev açıkken gerçek akış farklı puan verebilir; sonlar()
+// çıktısındaki "niyet" sütunu bu yüzden yerel mock'un görüşüdür.
+import * as mockClassifier from "../intent/mock-classifier.js";
 import { showPill, hidePill, formatPillLabel } from "./pill-bar.js";
 import { prefilter } from "./prefilter.js";
 import {
@@ -108,6 +112,16 @@ const MAX_MESSAGE_AGE_MS = 5 * 60 * 1000;
  * hiç kesişmez. Yalnızca kimlikler tutuluyor, kişisel veri yok.
  */
 let renderedIds = new Set();
+
+/**
+ * Observer bağlanırken "geçmiş" sayılan kimlikler.
+ *
+ * renderedIds her taramada yenileniyor, bu küme ise bağlanma anındaki
+ * fotoğrafı tutuyor. Tek kullanıcısı teşhis (jevTest.sonlar): "işaretli"
+ * bir mesajın boru hattından GEÇTİĞİNİ mi yoksa hiç sınıflandırılmadığını mı
+ * gösteriyor. İkisi aynı şey değil ve sahada yanlış teşhise yol açar.
+ */
+let seededIds = new Set();
 
 const watcher = {
   /** @type {MutationObserver|null} */
@@ -251,6 +265,7 @@ function attachObserver(panel) {
   const historyIds = findMessageElements(panel).map(readMessageId).filter(Boolean);
   processed.seed(historyIds);
   renderedIds = new Set(historyIds);
+  seededIds = new Set(historyIds);
 
   const observer = new MutationObserver(onMutations);
   // subtree: true şart — yeni mesaj, panelin doğrudan çocuğu olarak değil,
@@ -329,6 +344,7 @@ function syncObserver() {
       watcher.observer = null;
       watcher.target = null;
       renderedIds = new Set();
+      seededIds = new Set();
       console.debug("[Jev] Açık sohbet yok; observer söküldü.");
     }
     return;
@@ -365,6 +381,7 @@ export function stop() {
   watcher.observer = null;
   watcher.target = null;
   renderedIds = new Set();
+  seededIds = new Set();
 
   // Hapın kendi zamanlayıcısını ve dinleyicilerini de söküyor.
   hidePill("eklenti durduruldu");
@@ -451,6 +468,85 @@ function installTestTrigger() {
     },
     /** Service worker'dan gelen ayar özetini gösterir (anahtar içermez). */
     settings: () => ({ ...settings }),
+    /**
+     * Son satırların boru hattında NEREDE durduğunu gösterir.
+     *
+     * Neden gerekti: hapın çıkmamasının altı ayrı nedeni var (kimlik
+     * okunamadı, yön okunamadı, metin yok, geçmiş olarak işaretli, giden,
+     * çok eski, ön filtre, eşik) ve hepsi console.debug'a yazıyor — Chrome
+     * bunları "Default levels" seviyesinde GİZLİYOR. Yani "hiç log yok"
+     * bilgisi hiçbir şey ifade etmiyordu. Bu fonksiyon aynı kapıları hap
+     * göstermeden, tek tabloda veriyor.
+     *
+     * GİZLİLİK: mesaj metni yazılmıyor; yalnızca karakter sayısı, filtre
+     * kategorileri ve puan. Puanlama yerel mock ile yapılıyor, ağa çıkılmıyor.
+     */
+    sonlar: async (count = 5) => {
+      const panel = watcher.target ?? findChatPanel();
+      if (!panel) {
+        console.warn("[Jev] Sohbet paneli bulunamadı.");
+        return [];
+      }
+
+      const elements = findMessageElements(panel).slice(-count);
+      const rows = [];
+
+      for (const element of elements) {
+        const rawId = readMessageId(element);
+        const message = readMessage(element);
+
+        if (!message) {
+          rows.push({
+            kimlik: rawId ? rawId.slice(-6) : "(okunamadı)",
+            kapi: rawId
+              ? "readMessage null — yön okunamadı ya da metin yok"
+              : "kimlik okunamadı",
+          });
+          continue;
+        }
+
+        const yasDk = Math.round((Date.now() - message.sentAt) / 60000);
+        const isaretli = processed.has(message.id);
+        const gate = prefilter({ text: message.text });
+        const result = gate.pass
+          ? mockClassifier.classify({ text: message.text })
+          : null;
+
+        let kapi = "hap çıkar";
+        if (seededIds.has(message.id)) {
+          kapi = "geçmiş: observer bağlanmadan önce oradaydı, hiç sınıflandırılmadı";
+        } else if (isaretli) {
+          kapi = "zaten işlendi: bu oturumda boru hattından geçti";
+        } else if (message.direction !== "in") {
+          kapi = "giden mesaj";
+        } else if (
+          message.sentAtExact &&
+          Date.now() - message.sentAt > MAX_MESSAGE_AGE_MS
+        ) {
+          kapi = `eski (${yasDk} dk, sınır ${MAX_MESSAGE_AGE_MS / 60000} dk)`;
+        } else if (!gate.pass) {
+          kapi = "ön filtre eledi";
+        } else if (result.confidence < CONFIDENCE_THRESHOLD) {
+          kapi = `eşik altı (${result.confidence} < ${CONFIDENCE_THRESHOLD})`;
+        }
+
+        rows.push({
+          kimlik: message.id.slice(-6),
+          yon: message.direction,
+          harf: message.text.length,
+          saat: new Date(message.sentAt).toLocaleTimeString("tr-TR"),
+          saatKesin: message.sentAtExact,
+          yasDk,
+          isaretli,
+          filtre: gate.matched.join("+") || "—",
+          niyet: result ? `${result.intent} ${result.confidence}` : "—",
+          kapi,
+        });
+      }
+
+      console.table(rows);
+      return rows;
+    },
     /** Observer'ın durumunu gösterir. */
     status: () => ({
       observerBagli: watcher.observer !== null,

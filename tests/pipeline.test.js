@@ -257,6 +257,42 @@ describe("boru hattı: canlı gelen mesaj", () => {
   });
 });
 
+describe("teşhis: jevTest.sonlar()", () => {
+  // Bu araç 4 Aralık 2026'da, "gelen mesajda hap çıkmıyor" sahası sırasında
+  // eklendi: kapı günlükleri console.debug'a yazıldığı için Chrome'da
+  // gizleniyordu ve "neden çıkmadı" sorusu ölçülemiyordu. Araç bozulursa
+  // bir dahaki sahada yine körüz; o yüzden testi var.
+
+  test("her satır için hangi kapıda durduğunu söylüyor", async () => {
+    appendMessage({ id: "TANI0001", text: "Yarın saat 19:00'da buluşalım mı?" });
+    await tick();
+
+    const rows = await window.jevTest.sonlar(3);
+
+    assert.ok(rows.length > 0, "satır dönmedi");
+
+    // kimlik, mesaj kimliğinin son 6 hanesi: "TANI0001" → "NI0001".
+    const row = rows.find((candidate) => candidate.kimlik === "NI0001");
+    assert.ok(row, `TANI0001 satırı bulunamadı: ${JSON.stringify(rows)}`);
+    assert.equal(row.yon, "in");
+    assert.ok(row.filtre.includes("cue"), `filtre: ${row.filtre}`);
+
+    // Canlı gelen ve işlenen bir mesaj "geçmiş" diye etiketlenmemeli:
+    // sahada bu ikisini karıştırmak yanlış teşhis demek.
+    assert.match(row.kapi, /zaten işlendi/, `kapi: ${row.kapi}`);
+  });
+
+  test("mesaj metnini sızdırmıyor", async () => {
+    // Teşhis çıktısı konsola yazılıyor ve kullanıcı bunu bize yapıştırıyor.
+    // Metnin kendisi oraya düşerse, teşhis istemek mesaj içeriği istemek
+    // olurdu. Yalnızca uzunluğu yazıyoruz.
+    const dump = JSON.stringify(await window.jevTest.sonlar(5));
+
+    assert.ok(!dump.includes("buluşalım"), dump);
+    assert.ok(!dump.includes("Yarın saat"), dump);
+  });
+});
+
 describe("boru hattı: tetiklememesi gerekenler", () => {
   test("kendi gönderdiğimiz mesaj hap tetiklemez", async () => {
     window.jevTest.hide();
