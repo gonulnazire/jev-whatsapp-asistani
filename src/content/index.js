@@ -432,6 +432,27 @@ function reportSelectorHealth() {
 function installTestTrigger() {
   const asMessage = (text) => ({ text, sentAt: Date.now(), locale: "tr-TR" });
 
+  /** Ctrl+Shift+Y basıldığında kullanılacak metin. */
+  const DEMO_TEXT = "Yarın saat 19:00'da Kadıköy'de buluşalım mı?";
+
+  /**
+   * Giriş kutusuna YAZILMIŞ (henüz gönderilmemiş) metni okur.
+   *
+   * Neden var: hapı görmek için normalde ikinci bir hesaptan canlı mesaj
+   * gerekiyor. Demo ve elle sınamada bu her zaman mümkün değil. Giriş
+   * kutusuna cümleyi yazıp Ctrl+Shift+Y'ye basmak, aynı boru hattını
+   * (ön filtre → sınıflandırma → eşik → hap) gerçek bir cümleyle çalıştırır.
+   *
+   * SINIR — CLAUDE.md kuralı: burada yalnızca OKUMA var. Eklenti giriş
+   * kutusuna hiçbir şey yazmaz, hiçbir mesajı göndermez, WhatsApp'ın DOM
+   * düğümlerini değiştirmez. Metin cihazdan da çıkmaz: aynı ön filtreden
+   * geçiyor ve mock sınıflandırıcı yerelde çalışıyor.
+   */
+  const composerText = () => {
+    const input = findMessageInput();
+    return input?.textContent?.trim() ?? "";
+  };
+
   const api = {
     /** Verilen metni tüm boru hattından geçirir (observer'ı atlar). */
     try: (text) => handleIncomingMessage(asMessage(text)),
@@ -570,9 +591,19 @@ function installTestTrigger() {
       const key = event.key?.toLocaleLowerCase("tr");
 
       // Ctrl+Shift+Y → hapı test et
+      //
+      // Giriş kutusunda yazı varsa ONU kullanıyoruz: demo sırasında
+      // istediğin cümleyi yazıp tetikleyebilmen için. Kutu boşsa sabit
+      // örnek cümleye düşüyor.
       if (key === "y") {
         event.preventDefault();
-        api.try("Yarın saat 19:00'da Kadıköy'de buluşalım mı?");
+        const text = composerText();
+        console.debug(
+          text
+            ? "[Jev] Ctrl+Shift+Y: giriş kutusundaki metin deneniyor."
+            : "[Jev] Ctrl+Shift+Y: kutu boş, örnek cümle deneniyor."
+        );
+        void api.try(text || DEMO_TEXT);
         return;
       }
 
@@ -718,7 +749,8 @@ export async function start() {
   applySettings(loaded ?? {});
 
   console.log(
-    "[Jev] Kısayollar: Ctrl+Shift+Y = hapı test et · " +
+    "[Jev] Kısayollar: Ctrl+Shift+Y = hapı test et " +
+      "(giriş kutusunda yazı varsa onu kullanır) · " +
       "Ctrl+Shift+G = teşhis raporunu panoya kopyala · " +
       "Ctrl+Shift+S = son mesajlar hangi kapıda durdu"
   );

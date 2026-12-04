@@ -257,6 +257,77 @@ describe("boru hattı: canlı gelen mesaj", () => {
   });
 });
 
+describe("demo kısayolu: Ctrl+Shift+Y", () => {
+  // 4 Aralık 2026: canlı test (ikinci hesaptan mesaj) artık mümkün değil,
+  // ama demo videosunda hapın gerçek bir cümleyle çıkması gerekiyor.
+  // Kısayol giriş kutusuna YAZILAN metni boru hattından geçiriyor.
+  // Kutuya yazmıyor, mesaj göndermiyor — yalnızca okuyor.
+
+  const bas = async () => {
+    document.dispatchEvent(
+      new window.KeyboardEvent("keydown", {
+        key: "Y",
+        ctrlKey: true,
+        shiftKey: true,
+        bubbles: true,
+      })
+    );
+    await tick();
+  };
+
+  const composer = () =>
+    document.querySelector('footer [contenteditable="true"]');
+
+  // Kutuyu KULLANICI yazmış gibi dolduruyoruz; testten sonra eski haline
+  // döndürmek şart, yoksa "WhatsApp'ın kendi düğümleri değişmeden kalır"
+  // anlık görüntü testi bizim bıraktığımız yazıyı kusur sanıyor.
+  const yaz = (text) => {
+    const input = composer();
+    const previous = input.textContent;
+    input.textContent = text;
+    return () => {
+      input.textContent = previous;
+    };
+  };
+
+  test("giriş kutusundaki metni kullanıyor", async () => {
+    window.jevTest.hide();
+    const geriAl = yaz("Yarın 17.30 da  balık yemeye gidiyo muyuz?");
+
+    try {
+      await bas();
+      assert.equal(pillLabel(), "Takvime Ekle (Yarın 17:30)");
+    } finally {
+      geriAl();
+    }
+  });
+
+  test("kutu boşken örnek cümleye düşüyor", async () => {
+    window.jevTest.hide();
+    const geriAl = yaz("");
+
+    try {
+      await bas();
+      assert.equal(pillLabel(), "Takvime Ekle (Yarın 19:00)");
+    } finally {
+      geriAl();
+    }
+  });
+
+  test("giriş kutusuna yazmıyor", async () => {
+    // Sözleşmenin kendisi: eklenti composer'a dokunmaz.
+    window.jevTest.hide();
+    const geriAl = yaz("Yarın 19:00'da buluşalım mı?");
+
+    try {
+      await bas();
+      assert.equal(composer().textContent, "Yarın 19:00'da buluşalım mı?");
+    } finally {
+      geriAl();
+    }
+  });
+});
+
 describe("teşhis: jevTest.sonlar()", () => {
   // Bu araç 4 Aralık 2026'da, "gelen mesajda hap çıkmıyor" sahası sırasında
   // eklendi: kapı günlükleri console.debug'a yazıldığı için Chrome'da

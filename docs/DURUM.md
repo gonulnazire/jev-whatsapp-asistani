@@ -1,6 +1,6 @@
 # Durum — Jev WhatsApp Eklentisi
 
-> Son güncelleme: **4 Aralık 2026**. Sürüm: `0.6.3` · 382 test geçiyor.
+> Son güncelleme: **4 Aralık 2026**. Sürüm: `0.6.4` · 385 test geçiyor.
 > Devam ederken önce bu dosyayı oku, sonra `CLAUDE.md`'yi.
 >
 > **KAPSAM KAPATILDI (4 Aralık 2026).** Jev API belgeleri gelmedi ve proje
@@ -31,7 +31,7 @@
 (göreli ifadeler + açık tarihler), hap arayüzü (Shadow DOM, yerleşim, kapanma
 kuralları), Google Takvim linki, RFC 5545 uyumlu `.ics`, ayarlar ve options
 sayfası, Jev'e giden taşıma katmanı (1 sn zaman aşımı, HTTP hata türleri,
-yanıt şekli doğrulaması, gönderilen alanların kısıtlanması). 382 test.
+yanıt şekli doğrulaması, gönderilen alanların kısıtlanması). 385 test.
 
 **Bilerek yapılmayan:**
 
@@ -41,6 +41,22 @@ yanıt şekli doğrulaması, gönderilen alanların kısıtlanması). 382 test.
   hata atıyor, service worker mock'a düşüyor.
 - **Aşama 5 (aciliyet skoru).** Kapsamı hiç netleşmedi, kapsam dışı bırakıldı.
 - **Konum ve ödeme eylemleri.** CLAUDE.md'de ertelenmiş kalemler.
+
+## Canlı test kapandı (4 Aralık 2026) — demo yolu
+
+İkinci hesapla canlı mesaj denemesi artık yapılamıyor. Bunun yerine
+**Ctrl+Shift+Y** giriş kutusuna YAZILAN (gönderilmemiş) metni aynı boru
+hattından geçiriyor: ön filtre → sınıflandırma → eşik → hap. Okuma yapılıyor,
+kutuya yazılmıyor, mesaj gönderilmiyor; üç testi var
+(`tests/pipeline.test.js` → "demo kısayolu").
+
+Çekim senaryosu: `docs/demo-cekim.md`.
+
+Gelen mesaj yolunun çalıştığı konsol günlükleriyle kanıtlı (4 Aralık 2026):
+`Giden mesaj atlandı`, `Eski mesaj atlandı (4893 dk önce)`,
+`Ön filtre geçti (time)` — yani yön tespiti, yaş kapısı ve boru hattına giriş
+gerçek DOM'da çalışıyor. Eksik olan yalnızca uçtan uca canlı bir buluşma
+mesajı gözlemi.
 
 ## Kalan tek iş: tarayıcıda elle denenecek davranış adımları
 
@@ -363,7 +379,7 @@ Bunlar CLAUDE.md'deki plandan **sapmalar**, nedenleriyle:
 ## Komutlar
 
 ```bash
-npm test          # 382 test, bağımlılık gerektirmeyen node --test
+npm test          # 385 test, bağımlılık gerektirmeyen node --test
 ```
 
 Tarayıcıda, eklenti bağlamında (`top` menüsünden eklentiyi seç):
