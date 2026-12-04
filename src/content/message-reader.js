@@ -267,8 +267,11 @@ function rowSelector() {
  * 4. halka: önceki satırlardan miras.
  *
  * WhatsApp kuyruğu yalnızca grubun ilkine çizdiği için, kuyruksuz bir mesaj
- * kendinden önceki kuyruklu mesajla aynı yöne aittir. Ölçtüğümüz sohbette
- * kuyruksuz dört mesajın dördünde de bu kural tuttu.
+ * kendinden önceki kuyruklu mesajla aynı yöne aittir. İlk ölçümde kuyruksuz
+ * dört mesajın dördünde bu kural tuttu; 4 Aralık 2026'da karşılıklı bir
+ * sohbette (33 satır, 25'i dolu) yeniden ölçüldü ve kuyruksuz 6 satırın
+ * 6'sında miras, geometri ve teslim etiketi AYNI yönü verdi. Biri mirasını
+ * iki satır geriden aldı — bu yüzden tek adım geriye bakmak yetmezdi.
  *
  * Araya SANALLAŞTIRILMIŞ bir satır girerse zincir kesiliyor: o satırın
  * içeriği yüklenmediği için kuyruğu olup olmadığını bilemeyiz ve üstünden

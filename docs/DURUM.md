@@ -11,7 +11,7 @@
 | Aşama | Durum | Not |
 |---|---|---|
 | 0 — İskelet | ✅ Bitti | Tarayıcıda doğrulandı |
-| 1 — Mock sınıflandırıcı + hap | ✅ Kod bitti | Hap tarayıcıda ÇIKTI ama yanlış yerde; neden bulundu ve düzeltildi, onay bekliyor |
+| 1 — Mock sınıflandırıcı + hap | ✅ Bitti | **Hap 4 Aralık 2026'da doğru yerde görüldü** (giriş kutusunun üstünde) |
 | 2 — MutationObserver | ✅ Bitti | **4 Aralık 2026'da tarayıcıda doğrulandı** (aşağı bak) |
 | 3 — Takvime ekleme | ✅ Kod bitti | Google Takvim sekmesi açıldığı görüldü |
 | 4 — Gerçek Jev bağlantısı | 🟡 Kısmi | **Jev API belgeleri bekleniyor** |
@@ -20,7 +20,7 @@
 
 ## Sıradaki iş: tarayıcıda doğrulama
 
-4 Aralık 2026'da ilk iki adım tarayıcıda geçti: seçiciler gerçek DOM'da tutuyor ve observer bağlanıyor (ölçümler aşağıda). Aynı gün A4 denendi: **hap çıktı ama sohbetin tepesinde**. Nedeni ölçüldü ve düzeltildi (aşağıdaki "Flex sırası" bölümü); düzeltmenin kendisi **tarayıcıda henüz görülmedi**. Sıradaki iş: eklentiyi yenile, `Ctrl+Shift+Y` ile hapı çıkar ve giriş kutusunun üstünde olduğunu gör.
+4 Aralık 2026'da ilk iki adım tarayıcıda geçti: seçiciler gerçek DOM'da tutuyor ve observer bağlanıyor (ölçümler aşağıda). Aynı gün A4 denendi: **hap çıktı ama sohbetin tepesinde**. Nedeni ölçüldü, düzeltildi ve **düzeltme aynı gün tarayıcıda doğrulandı** (aşağıdaki "Flex sırası" bölümü). Sıradaki iş hapın *davranışı*: 15 saniyelik süre, yazmaya başlayınca kapanma, ESC, Tab+Enter — bunların hiçbiri henüz denenmedi. Ardından 3. maddeden devam.
 
 Kurulum: `chrome://extensions` → Geliştirici modu → Paketlenmemiş öğe yükle → bu klasör.
 **Her kod değişikliğinden sonra: eklenti kartında ↻, sonra WhatsApp sekmesinde F5.**
@@ -34,12 +34,16 @@ Kurulum: `chrome://extensions` → Geliştirici modu → Paketlenmemiş öğe y�
    anındaki ekrana göre yapılıyor, geri kalanı 5 dakikalık `MAX_MESSAGE_AGE_MS`
    kapısı eliyor.)
 
-2. 🟡 **Hap görünüyor mu?** `Ctrl+Shift+Y` → giriş kutusunun üstünde hap belirmeli.
-   15 sn sonra kaybolur · yazmaya başlayınca kaybolur · ESC kapatır · Tab+Enter çalışır.
-   *4 Aralık 2026: hap göründü ama **sohbetin en üstünde**, başlığın altında.*
-   *Neden bulundu ve düzeltildi (bkz. "Flex sırası"); bu adım yeniden denenecek.*
-   *Yeri yanlışsa `Ctrl+Shift+G` raporundaki `hapYerlesimi.gorselSira` listesine bak:*
-   *`jev-pill-host` tam `footer`'dan önce olmalı.*
+2. ✅ **Hap görünüyor mu? — YERİ** *4 Aralık 2026'da geçti.*
+   İlk denemede hap sohbetin en üstünde çıktı; nedeni bulunup düzeltildi
+   (bkz. "Flex sırası"). İkinci rapor düzeltmeyi ölçtü: `host.order` artık `3`,
+   hap `626–666` piksel aralığında, footer `666–730`. Yani tam giriş
+   kutusunun üstünde. `gorselSira`: `… > div (3) > jev-pill-host (3) > footer (3)`.
+
+   ⬜ **Hapın DAVRANIŞI henüz denenmedi:** 15 sn sonra kaybolma · yazmaya
+   başlayınca kaybolma · ESC ile kapanma · Tab+Enter ile kullanılabilirlik.
+   Yeri bir daha bozulursa `Ctrl+Shift+G` raporunda `hapYerlesimi.gorselSira`
+   listesine bak: `jev-pill-host` tam `footer`'dan önce olmalı.
 
 3. **Kendi mesajım tetiklemiyor mu?** Bir mesaj gönder → hap çıkmamalı, konsolda `Giden mesaj atlandı`.
 
@@ -105,6 +109,17 @@ sayıyı değiştirse de yer doğru kalır.
 çıkıyor" demiyor; "flex sıralamasının girdisi doğru" diyor. Gerçek yeri ancak
 tarayıcıda görülür.
 
+**Doğrulandı (aynı gün, ikinci `Ctrl+Shift+G` raporu):** `stiller.host.order`
+`0` → **`3`**, `olculer.host` `ust: 64` → **`ust: 626, alt: 666`**, footer
+`ust: 666`. Hap artık giriş kutusuna piksel piksel dayanıyor ve `gorselSira`
+listesinde tam `footer`'dan önce duruyor. Panelin order dağılımı da raporda
+görünür oldu: arka plan 0, başlık 0, gövde 2, footer 3.
+
+**Yan etki (kabul edilmiş):** kapsayıcı bir flex öğesi olduğu için hap
+görününce mesaj listesi 40 piksel kısalıyor, yani sohbet biraz yukarı
+kayıyor. Tasarım kardeş düğüm dediği için bu doğal; istenirse hapı
+`position: absolute` ile footer'ın üstüne bindirmek 5 satırlık bir değişiklik.
+
 **Kapanan risk:** Bu dosyanın önceki sürümü, boru hattının "mesaj düğümü hem
 `data-testid` hem `data-id` taşıyor" varsayımına yaslandığını ve varsayım
 tutmazsa hapın **sessizce** hiç çıkmayacağını yazıyordu. Varsayım gerçek DOM'da
@@ -120,6 +135,36 @@ tam bu durum için yazılmıştı):
 Yön bu yüzden tamamen şu zincirden geliyor: `tail-in`/`tail-out` → önceki satırdan
 miras → geometri (`side`) → teslim durumu. Rapor üçünün de veri taşıdığını
 gösterdi. **A6 adımı (kendi mesajım hapı tetiklemiyor) asıl bunu test ediyor.**
+
+### Yön zinciri gerçek sohbette doğrulandı (4 Aralık 2026, ikinci rapor)
+
+İkinci rapor, ilki gibi tek yönlü bir sohbette değil, **33 satırlık karşılıklı
+bir sohbette** alındı (25'i dolu). Yön işaretleri 20 satırda **hiç çelişmedi**:
+
+| İşaret | Gelen satırlar | Giden satırlar |
+|---|---|---|
+| `tail-in` / `tail-out` | `tail-in` | `tail-out` |
+| `side` (geometri) | hepsi `sol` | hepsi `sağ` |
+| `metaStatus` (teslim etiketi) | hepsi `false` | hepsi `true` |
+| `ariaSaysSelf` ("siz") | `false` | **1 satırda `false`** |
+
+İki sonuç:
+
+- **Kuyruksuz satırlarda miras doğru çalışıyor.** Kuyruğu olmayan 6 satırın
+  her birinde, geriye doğru ilk kuyruklu satır aynı yöne aitti — biri
+  mirasını iki satır geriden aldı, `MAX_INHERIT_LOOKBACK = 30` olduğu için
+  sorun değil. Aynı 6 satırda `directionFromPreviousRows`, geometri (`side`)
+  ve teslim etiketi (`metaStatus`) aynı cevabı verdi: üç halka birbirini
+  bağımsız olarak doğruladı.
+- **`ariaSaysSelf` güvenilmez:** giden bir satırda `aria-label` "siz"
+  içermiyordu. Bu alan yalnızca teşhis raporunda duruyor, yön zincirinde
+  KULLANILMIYOR — doğru karar olduğu bu veriyle görüldü.
+
+Raporda ilk kez görülen etiketler: `quoted-message`, `author` (alıntılı
+yanıtta, grup sohbeti olmadan da çıkıyor), `reaction-bubble`,
+`reaction-bubble-item`, `reaction-entry-point`. `author`'ın alıntılarda da
+bulunması, grup sohbeti varsayımını tek başına taşıyamayacağı anlamına
+geliyor. Alıntıların yarattığı risk "Bilinen eksikler" bölümünde.
 
 `#main div[role="application"]` = 0, yani o seçici ölü — ama `selectors.js:46`'da
 bilinçli bir yedek olarak duruyor, aday listesinde sırası gelince atlanıyor.
@@ -156,6 +201,18 @@ Kota öğrenilince `toJevState`'e metin uzunluğu sınırı da eklenmeli.
 - `"5.12'de buluşalım"` yanlış okunur (saat `05:12` sanılır). Açık tarih biçimleri desteklenmiyor.
 - `.ics` dosyasında RFC 5545 satır katlaması yok (uzun yer adlarında sorun çıkarabilir).
 - Grup sohbetlerinde yön tespiti gerçek veriyle doğrulanmadı (`author` etiketi orada farklı davranabilir).
+- **ALINTILI YANITLARDA YANLIŞ METİN OKUNUYOR olabilir — denetlenmedi.**
+  `readMessage`, satırdaki İLK `selectable-text` düğümünü okuyor
+  (`queryFirst`). Bir mesaj alıntıyla yanıtlanınca satırın içinde iki metin
+  bloğu oluyor ve alıntı DOM'da önce geliyor; o zaman eklenti yeni mesajı
+  değil alıntılanan eski metni sınıflandırır. 4 Aralık 2026 raporundaki
+  dolaylı kanıt: 25 dolu satır ve 25 `data-pre-plain-text` varken
+  `selectable-text` sayısı **27**, `.copyable-text span[dir]` sayısı **29**;
+  fazlalık, `quoted-message` taşıyan satırlara denk düşüyor.
+  Kesinleştirme (eklenti konsolunda tek satır):
+  `document.querySelectorAll('[data-testid="quoted-message"] [data-testid="selectable-text"]').length`
+  Sıfırdan büyükse kusur gerçek; düzeltmesi `messageText` aramasını
+  `quoted-message` bloğunun dışına sınırlamak.
 - `optional_host_permissions` bildirimi `https://*/*` — verilen izin dar ama bildirim geniş. Jev alan adı öğrenilince daraltılmalı.
 
 ## Mimariyle ilgili bilinmesi gerekenler
