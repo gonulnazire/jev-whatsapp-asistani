@@ -19,20 +19,15 @@ gerçek tarayıcıda doğrulandığı `docs/DURUM.md` içinde madde madde yazıl
 
 ## Demo
 
+**▶ [Demo videosu (YouTube)](https://youtu.be/weCxcvDjsww)**
+
+Videoda: buluşma mesajı → hap belirir → tek tıkla Google Takvim · ipucu
+taşımayan mesajda hap **çıkmaz** (gizlilik kapısı) · `.ics` yedeği.
+
 **Hapı ikinci bir hesap olmadan görmek için:** giriş kutusuna buluşma
 cümlesini yaz (gönderme!) ve **Ctrl+Shift+Y**'ye bas. Eklenti kutudaki metni
-aynı boru hattından geçirir. Adım adım çekim senaryosu:
-[`docs/demo-cekim.md`](docs/demo-cekim.md).
-
-> **Demo kaydı henüz yok.** `docs/demo.gif` eklendiğinde aşağıdaki satırın
-> yorumunu kaldırmak yeterli; o zamana kadar kırık görsel göstermemek için
-> yorumda duruyor.
-
-<!-- ![Demo](docs/demo.gif) -->
-
-*Kaydedilecek sahneler: normal sohbet → buluşma mesajı gelir → hap belirir → tıklanınca Google Takvim
-dolu açılır → "tamam görüşürüz" mesajında hap **çıkmaz** → kendi gönderdiğin mesajda hap
-**çıkmaz**.*
+aynı boru hattından geçirir — kutuya yazmaz, mesaj göndermez. Adım adım
+çekim senaryosu: [`docs/demo-cekim.md`](docs/demo-cekim.md).
 
 ---
 
@@ -40,7 +35,8 @@ dolu açılır → "tamam görüşürüz" mesajında hap **çıkmaz** → kendi 
 
 Eklenti kişisel kullanım için yazıldı, Chrome Web Store'da değil. Üç adım:
 
-1. Bu depoyu indir: `git clone <depo-adresi>` *(ya da Release'ten zip indir ve aç)*
+1. Bu depoyu indir: `git clone https://github.com/gonulnazire/jev-whatsapp-asistani.git`
+   *(ya da GitHub'da **Code → Download ZIP** deyip klasörü aç)*
 2. Chrome'da `chrome://extensions` → sağ üstten **Geliştirici modu**'nu aç
 3. **Paketlenmemiş öğe yükle** → bu klasörü seç
 
