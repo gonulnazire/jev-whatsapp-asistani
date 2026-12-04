@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jev — WhatsApp Buluşma Asistanı</title>
+<meta name="description" content="WhatsApp Web'de gelen buluşma mesajını tek dokunuşla takvime ekleyen Chrome eklentisi. Tüm çözümleme cihazda.">
+<style>
+  :root {
+    --bg: #0b1220;
+    --panel: #121b2e;
+    --line: #22304d;
+    --ink: #e8eef9;
+    --soft: #9fb0cc;
+    --accent: #25d366;
+    --accent-ink: #052c13;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: radial-gradient(1200px 600px at 50% -200px, #16243c 0%, var(--bg) 60%);
+    color: var(--ink);
+    font: 16px/1.65 ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+  }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 56px 20px 80px; }
+  header { text-align: center; margin-bottom: 40px; }
+  .badge {
+    display: inline-block; padding: 4px 12px; border: 1px solid var(--line);
+    border-radius: 999px; color: var(--soft); font-size: 13px; margin-bottom: 18px;
+  }
+  h1 { font-size: clamp(30px, 5vw, 44px); line-height: 1.15; margin: 0 0 14px; letter-spacing: -0.02em; }
+  h1 span { color: var(--accent); }
+  .lede { color: var(--soft); font-size: 18px; max-width: 620px; margin: 0 auto; }
+  .pill-demo {
+    display: inline-flex; align-items: center; gap: 10px; margin: 26px 0 8px;
+    background: var(--accent); color: var(--accent-ink); font-weight: 650;
+    padding: 11px 20px; border-radius: 999px; font-size: 16px;
+  }
+  .caption { color: var(--soft); font-size: 14px; }
+  .cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 28px; }
+  .btn {
+    display: inline-block; padding: 11px 20px; border-radius: 10px; text-decoration: none;
+    font-weight: 600; border: 1px solid var(--line); color: var(--ink); background: var(--panel);
+  }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+  .btn:hover { border-color: var(--accent); }
+  section { margin-top: 52px; }
+  h2 { font-size: 21px; margin: 0 0 16px; letter-spacing: -0.01em; }
+  .video { position: relative; padding-top: 56.25%; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); }
+  .video iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
+  .card h3 { margin: 0 0 8px; font-size: 16px; }
+  .card p { margin: 0; color: var(--soft); font-size: 15px; }
+  ol { padding-left: 20px; }
+  li { margin-bottom: 10px; }
+  code, kbd {
+    background: #0a1120; border: 1px solid var(--line); border-radius: 6px;
+    padding: 2px 7px; font-size: 14px; font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  }
+  pre { background: #0a1120; border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; overflow-x: auto; }
+  pre code { border: 0; padding: 0; background: none; }
+  .note { border-left: 3px solid var(--accent); padding: 2px 0 2px 16px; color: var(--soft); }
+  footer { margin-top: 60px; padding-top: 24px; border-top: 1px solid var(--line); color: var(--soft); font-size: 14px; text-align: center; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="badge">Chrome Eklentisi · Manifest V3 · 387 test</div>
+    <h1>Buluşma mesajını <span>tek dokunuşla</span> takvime</h1>
+    <p class="lede">
+      WhatsApp Web'de gelen mesajdaki tarih ve saati yakalar, giriş kutusunun
+      hemen üstünde tek dokunuşluk bir hap gösterir.
+    </p>
+    <div class="pill-demo">📅 Takvime Ekle (Yarın 17:30)</div>
+    <div class="caption">“Yarın 17.30 da balık yemeye gidiyo muyuz?” mesajına verdiği yanıt</div>
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/gonulnazire/jev-whatsapp-asistani">GitHub deposu</a>
+      <a class="btn" href="https://youtu.be/weCxcvDjsww">Demo videosu</a>
+      <a class="btn" href="https://github.com/gonulnazire/jev-whatsapp-asistani/archive/refs/heads/main.zip">ZIP indir</a>
+    </div>
+  </header>
+
+  <section>
+    <h2>Demo</h2>
+    <div class="video">
+      <iframe src="https://www.youtube.com/embed/weCxcvDjsww" title="Jev demo videosu"
+              allow="accelerometer; clipboard-write; encrypted-media; picture-in-picture"
+              allowfullscreen loading="lazy"></iframe>
+    </div>
+  </section>
+
+  <section>
+    <h2>Ne yapıyor</h2>
+    <div class="grid">
+      <div class="card">
+        <h3>Türkçe zaman çözümleme</h3>
+        <p>“yarın 17.30”, “cumartesi 14:00”, “5 Aralık”, “akşam 7'de” → somut tarih ve saat. Göreli ifadeler mesajın gönderilme anına göre çözülür.</p>
+      </div>
+      <div class="card">
+        <h3>Takvim yolu hazır</h3>
+        <p>Hapa tıklayınca Google Takvim şablonu dolu açılır; Google kullanmayanlar için RFC 5545 uyumlu <code>.ics</code> dosyası.</p>
+      </div>
+      <div class="card">
+        <h3>Sohbeti bölmez</h3>
+        <p>Hap 15 saniyede ya da sen yazmaya başlayınca kaybolur. Mesaj balonlarına hiçbir şey yazılmaz, hiçbir mesaj gönderilmez.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Gizlilik — tasarımın merkezi</h2>
+    <p class="note">
+      Tarih, saat ya da buluşma ipucu taşımayan mesaj <strong>cihazdan hiç çıkmaz</strong>.
+      Bu bir ayar değil, boru hattının ilk adımı: yerel ön filtre geçilmeden
+      hiçbir sınıflandırma başlamıyor.
+    </p>
+    <div class="grid" style="margin-top:16px">
+      <div class="card"><h3>Metin saklanmıyor</h3><p>Mesaj içeriği hiçbir yere yazılmaz; yalnızca mesaj kimlikleri, yalnızca bellekte tutulur.</p></div>
+      <div class="card"><h3>Kimlik bilgisi gitmez</h3><p>Gönderen adı, telefon numarası ve sohbet adı eklentinin veri akışına hiç girmez.</p></div>
+      <div class="card"><h3>Anahtar izole</h3><p>API anahtarı yalnızca ayarlar sayfasında tutulur; içerik betiğine ve sayfaya hiç geçmez.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Kurulum (3 adım)</h2>
+    <ol>
+      <li>Depoyu indir: <a href="https://github.com/gonulnazire/jev-whatsapp-asistani/archive/refs/heads/main.zip">ZIP</a> ya da
+        <pre><code>git clone https://github.com/gonulnazire/jev-whatsapp-asistani.git</code></pre>
+      </li>
+      <li>Chrome'da <code>chrome://extensions</code> → sağ üstten <strong>Geliştirici modu</strong></li>
+      <li><strong>Paketlenmemiş öğe yükle</strong> → klasörü seç, WhatsApp Web'i yenile</li>
+    </ol>
+    <h2 style="margin-top:28px">Test</h2>
+    <p class="caption">Bağımlılık yok; yalnızca Node.js'in kendi test koşucusu.</p>
+    <pre><code>npm test     # 387 test</code></pre>
+  </section>
+
+  <section>
+    <h2>Dürüst sınırlar</h2>
+    <div class="grid">
+      <div class="card"><h3>Sınıflandırma yerelde</h3><p>Niyet algılama şu an cihazdaki kural tabanlı sınıflandırıcıyla yapılıyor. Harici servis şeması belgelenmediği için uydurulmadı.</p></div>
+      <div class="card"><h3>Web Store'da değil</h3><p>Kişisel kullanım için yazıldı; geliştirici modunda paketlenmemiş olarak yükleniyor.</p></div>
+      <div class="card"><h3>Grup sohbetleri</h3><p>Yön tespiti grup sohbetlerinde gerçek veriyle doğrulanmadı; bire bir sohbetlerde ölçüldü.</p></div>
+    </div>
+  </section>
+
+  <footer>
+    Jev · <a href="https://github.com/gonulnazire/jev-whatsapp-asistani">kaynak kod</a> ·
+    <a href="https://github.com/gonulnazire/jev-whatsapp-asistani/blob/main/docs/DURUM.md">mühendislik günlüğü</a> ·
+    kişisel / eğitim amaçlı proje
+  </footer>
+
+</div>
+</body>
+</html>
