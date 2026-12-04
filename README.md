@@ -232,13 +232,15 @@ bir bölüm değil, tasarımın kısıtı:
 
 Dürüst liste — bunlar farkında olunan eksikler, sürpriz değil:
 
-- **Açık tarih biçimleri desteklenmiyor.** `"5.12'de buluşalım"` yanlış okunur (saat
-  `05:12` sanılır). Desteklenen biçimler: `bugün`, `yarın`, gün adları, `haftaya salı`,
-  `akşam 7`, `19.00`, `19:00`.
+- **Noktalı tarih yoruma açık.** Desteklenen biçimler: `bugün`, `yarın`, gün adları,
+  `haftaya salı`, `akşam 7`, `19.00`, `19:00`, `5 Aralık`, `5.12`, `5/12`,
+  `5.12.2026`. Noktalı çift geçerli bir gün.ay oluşturuyorsa tarih sayılıyor, yani
+  `"19.05'te"` 19 Mayıs olarak okunur. Saat demek isteyen `saat 19.05` yazabilir;
+  hap çözümlediği günü yazdığı için yanlış yorum tıklamadan önce görünür.
 - **Saat dilimi sabit:** `Europe/Istanbul`. Yurt dışında etkinlikler saat farkı kadar kayar.
-- **`.ics` dosyasında RFC 5545 satır katlaması yok** — çok uzun yer adlarında sorun çıkarabilir.
 - **Grup sohbetlerinde yön tespiti gerçek veriyle doğrulanmadı.** Gelen/giden ayrımı grup
-  sohbetlerinde farklı davranabilir.
+  sohbetlerinde farklı davranabilir. (Tek kişilik sohbette doğrulandı: 4 Aralık 2026
+  raporunda 20 satırın tamamında kuyruk, geometri ve teslim etiketi aynı yönü verdi.)
 - **WhatsApp DOM'una bağımlılık.** WhatsApp arayüzünü değiştirdiğinde seçiciler bozulabilir.
   Risk bir noktada toplandı: tüm seçiciler `src/content/selectors.js` içinde ve
   `Ctrl+Shift+G` raporu hangisinin bozulduğunu söylüyor.
