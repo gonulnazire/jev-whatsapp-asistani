@@ -10,16 +10,31 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 
-import { resolveDateTime, formatIstanbulDate } from "../src/intent/datetime-tr.js";
+import {
+  resolveDateTime,
+  formatCivilDate,
+  detectTimeZone,
+  FALLBACK_TIME_ZONE,
+} from "../src/intent/datetime-tr.js";
 
 /** Salı, 1 Aralık 2026, 10:00 İstanbul. */
 const SENT_AT = Date.parse("2026-12-01T10:00:00+03:00");
 
+/**
+ * Testlerin saat dilimi BİLEREK sabit.
+ *
+ * Çözümleyici artık tarayıcının saat dilimini kullanıyor; dilimi burada açıkça
+ * vermesek testler çalıştıkları makinenin ayarına göre geçip kalırdı. Dilimin
+ * gerçekten dışarıdan geldiğini "saat dilimi" bölümü ayrıca doğruluyor.
+ */
+const ZONE = "Europe/Istanbul";
+
 /** Beklenen anı okunur biçimde yazmak için. */
 const at = (iso) => Date.parse(iso);
 
-/** Kısayol: metni referans anına göre çözümler. */
-const resolve = (text, sentAt = SENT_AT) => resolveDateTime(text, sentAt);
+/** Kısayol: metni referans anına göre, sabit dilimle çözümler. */
+const resolve = (text, sentAt = SENT_AT, timeZone = ZONE) =>
+  resolveDateTime(text, sentAt, { timeZone });
 
 describe("göreli gün ifadeleri", () => {
   test("bugün", () => {
@@ -298,12 +313,12 @@ describe("etkinlik süresi ve etiketler", () => {
   });
 });
 
-describe("formatIstanbulDate", () => {
+describe("formatCivilDate", () => {
   // Tüm gün etkinlikleri için gerekli: takvim linki ve .ics dosyası günü
-  // İSTANBUL gününe göre yazmalı.
+  // KULLANICININ dilimine göre yazmalı.
 
-  test("anı İstanbul gününe göre YYYYMMDD olarak yazar", () => {
-    assert.equal(formatIstanbulDate(at("2026-12-02T00:00:00+03:00")), "20261202");
+  test("anı verilen dilimin gününe göre YYYYMMDD yazar", () => {
+    assert.equal(formatCivilDate(at("2026-12-02T00:00:00+03:00"), ZONE), "20261202");
   });
 
   test("gece yarısını bir gün geriye kaydırmaz", () => {
@@ -312,11 +327,96 @@ describe("formatIstanbulDate", () => {
     const midnight = at("2026-12-02T00:00:00+03:00");
 
     assert.equal(new Date(midnight).toISOString().slice(0, 10), "2026-12-01");
-    assert.equal(formatIstanbulDate(midnight), "20261202");
+    assert.equal(formatCivilDate(midnight, ZONE), "20261202");
   });
 
   test("günün son dakikasını doğru yazar", () => {
-    assert.equal(formatIstanbulDate(at("2026-12-02T23:59:00+03:00")), "20261202");
+    assert.equal(formatCivilDate(at("2026-12-02T23:59:00+03:00"), ZONE), "20261202");
+  });
+
+  test("dilim değişince GÜN de değişebiliyor", () => {
+    // Tüm gün etkinliklerinde saat diliminin önemi tam burada: 2 Aralık
+    // 00:30 İstanbul, Londra'da hâlâ 1 Aralık. Sabit İstanbul ile yazsaydık
+    // yurt dışındaki kullanıcının etkinliği yanlış güne düşerdi.
+    const instant = at("2026-12-02T00:30:00+03:00");
+
+    assert.equal(formatCivilDate(instant, "Europe/Istanbul"), "20261202");
+    assert.equal(formatCivilDate(instant, "Europe/London"), "20261201");
+  });
+});
+
+describe("saat dilimi tarayıcıdan geliyor", () => {
+  // CLAUDE.md'deki ilk karar "Europe/Istanbul" sabitiydi ve bilinen eksik
+  // olarak yazılıydı: yurt dışına çıkan kullanıcının etkinlikleri saat farkı
+  // kadar kayıyordu. Dilim artık tarayıcıdan okunuyor, İstanbul yalnızca
+  // Intl bir şey döndürmezse kullanılan yedek.
+
+  const text = "Yarın 19:00'da buluşalım";
+
+  test("duvar saati verilen dilimde yorumlanıyor", () => {
+    // Aynı metin, aynı gönderilme anı; yalnızca dilim farklı. 19:00 Londra
+    // saati, 19:00 İstanbul saatinden üç saat SONRA geliyor.
+    const istanbul = resolveDateTime(text, SENT_AT, { timeZone: "Europe/Istanbul" });
+    const london = resolveDateTime(text, SENT_AT, { timeZone: "Europe/London" });
+
+    assert.equal(istanbul.start, at("2026-12-02T19:00:00+03:00"));
+    assert.equal(london.start, at("2026-12-02T19:00:00+00:00"));
+    assert.equal(london.start - istanbul.start, 3 * 60 * 60 * 1000);
+  });
+
+  test("çözümlenen dilim sonuçla birlikte dönüyor", () => {
+    // calendar.js bunu etkinliğe yazıyor: tüm gün etkinliğinin günü, hapı
+    // üreten dilimle aynı dilimde yazılmak zorunda.
+    const result = resolveDateTime(text, SENT_AT, { timeZone: "Asia/Tokyo" });
+
+    assert.equal(result.timeZone, "Asia/Tokyo");
+    assert.equal(result.start, at("2026-12-02T19:00:00+09:00"));
+  });
+
+  test("dilim verilmezse tarayıcının dilimi kullanılıyor", () => {
+    const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const result = resolveDateTime(text, SENT_AT);
+
+    assert.equal(result.timeZone, browserZone);
+    assert.equal(
+      result.start,
+      resolveDateTime(text, SENT_AT, { timeZone: browserZone }).start
+    );
+  });
+
+  test("detectTimeZone tarayıcının dilimini veriyor", () => {
+    assert.equal(detectTimeZone(), Intl.DateTimeFormat().resolvedOptions().timeZone);
+  });
+
+  test("tanınmayan dilimde yedeğe düşülüyor, çökmüyor", () => {
+    // Intl geçersiz dilimde hata atıyor. Hapın hiç çıkmaması yerine
+    // bilinen bir dilime düşmek daha iyi.
+    const result = resolveDateTime(text, SENT_AT, { timeZone: "Mars/Olympus" });
+
+    assert.equal(result.timeZone, FALLBACK_TIME_ZONE);
+    assert.equal(result.start, at("2026-12-02T19:00:00+03:00"));
+  });
+
+  test("yaz saati uygulayan dilimde ofset tarihe göre değişiyor", () => {
+    // Londra aralıkta +00:00, temmuzda +01:00. Ofseti sabit yazmadığımız
+    // için ikisi de doğru çıkıyor.
+    const temmuz = Date.parse("2026-07-01T10:00:00+01:00");
+
+    const kis = resolveDateTime(text, SENT_AT, { timeZone: "Europe/London" });
+    const yaz = resolveDateTime(text, temmuz, { timeZone: "Europe/London" });
+
+    assert.equal(kis.start, at("2026-12-02T19:00:00+00:00"));
+    assert.equal(yaz.start, at("2026-07-02T19:00:00+01:00"));
+  });
+
+  test("gün etiketi de verilen dilimde hesaplanıyor", () => {
+    // Gönderilme anı Tokyo'da ertesi güne denk geliyor: 1 Aralık 20:00
+    // İstanbul = 2 Aralık 02:00 Tokyo. "Yarın" Tokyo'ya göre 3 Aralık.
+    const gece = Date.parse("2026-12-01T20:00:00+03:00");
+    const result = resolveDateTime(text, gece, { timeZone: "Asia/Tokyo" });
+
+    assert.equal(result.dayLabel, "Yarın");
+    assert.equal(result.start, at("2026-12-03T19:00:00+09:00"));
   });
 });
 

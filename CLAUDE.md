@@ -53,7 +53,7 @@ Niyet analizi **Jev** ile yapılır. Jev, TypeSafe AI'ın geliştirdiği, serbes
 3. `prefilter.js` yerelde çalışır: ipucu yoksa işlem burada biter.
 4. Mesaj `chrome.runtime.sendMessage` ile service worker'a iletilir. Service worker Jev'i çağırır; Jev ayarlardan kapalıysa ya da hata verirse mock kullanılır.
 5. Güven skoru 0.7'nin altındaysa hiçbir şey gösterilmez.
-6. `datetime-tr.js` "yarın 19:00" gibi ifadeleri somut bir tarihe çevirir. Göreli tarihler okunma zamanına göre değil, mesajın **gönderilme zamanına** göre çözülür. Saat dilimi `Europe/Istanbul`'dur.
+6. `datetime-tr.js` "yarın 19:00" gibi ifadeleri somut bir tarihe çevirir. Göreli tarihler okunma zamanına göre değil, mesajın **gönderilme zamanına** göre çözülür. Saat dilimi **tarayıcıdan** okunur (4 Aralık 2026'da değiştirildi; önceki karar sabit `Europe/Istanbul`du ve yurt dışında etkinlikleri kaydırıyordu). `Europe/Istanbul` yalnızca Intl bir dilim vermezse ya da verilen dilim tanınmazsa yedek olarak kullanılır.
 7. `pill-bar.js` hapı **Shadow DOM** içinde, giriş kutusunun üstüne çizer. WhatsApp yeniden render edip hapın kapsayıcısını silerse kapsayıcı yeniden eklenir.
 8. Hapa tıklanınca `calendar.js` doldurulmuş Google Takvim sayfasını yeni sekmede açar. Etkinlik başlığı, mesajın tamamı yerine kısa ve nötr bir metindir (ör. "Buluşma: Kadıköy").
 

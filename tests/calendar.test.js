@@ -19,6 +19,17 @@ import {
 /** Salı, 1 Aralık 2026, 10:00 İstanbul. */
 const SENT_AT = Date.parse("2026-12-01T10:00:00+03:00");
 
+/**
+ * Testlerin saat dilimi BİLEREK sabit.
+ *
+ * Etkinlikler artık tarayıcının dilimini kullanıyor. Dilimi burada açıkça
+ * vermesek bu testler yalnızca makinesi İstanbul'a ayarlı olanlarda geçerdi:
+ * tüm gün etkinliklerinin günü dilime göre değişiyor. Dilimin gerçekten
+ * dışarıdan geldiğini datetime-tr.test.js'teki "saat dilimi" bölümü ve
+ * aşağıdaki "dilim etkinlikle taşınıyor" testi doğruluyor.
+ */
+const ZONE = "Europe/Istanbul";
+
 describe("extractPlace", () => {
   test("özel adı bulunma ekiyle birlikte yakalar", () => {
     assert.equal(
@@ -83,6 +94,7 @@ describe("buildEvent", () => {
     const event = buildEvent({
       text: "Yarın saat 19:00'da Kadıköy'de buluşalım mı?",
       sentAt: SENT_AT,
+      timeZone: ZONE,
     });
 
     assert.equal(event.title, "Buluşma: Kadıköy");
@@ -94,11 +106,18 @@ describe("buildEvent", () => {
   });
 
   test("zaman çözümlenemezse null döner", () => {
-    assert.equal(buildEvent({ text: "Bir ara buluşalım", sentAt: SENT_AT }), null);
+    assert.equal(
+      buildEvent({ text: "Bir ara buluşalım", sentAt: SENT_AT, timeZone: ZONE }),
+      null
+    );
   });
 
   test("saat belirsizse bunu etkinlikte işaretler", () => {
-    const event = buildEvent({ text: "Yarın 7'de buluşalım", sentAt: SENT_AT });
+    const event = buildEvent({
+      text: "Yarın 7'de buluşalım",
+      sentAt: SENT_AT,
+      timeZone: ZONE,
+    });
 
     assert.equal(event.ambiguousHour, true);
   });
@@ -111,6 +130,7 @@ describe("buildGoogleCalendarUrl", () => {
     start: Date.parse("2026-12-02T19:00:00+03:00"),
     end: Date.parse("2026-12-02T20:00:00+03:00"),
     allDay: false,
+    timeZone: ZONE,
   };
 
   test("şablon eylemini kullanır", () => {
@@ -144,6 +164,7 @@ describe("buildGoogleCalendarUrl", () => {
       start: Date.parse("2026-12-02T00:00:00+03:00"),
       end: Date.parse("2026-12-03T00:00:00+03:00"),
       allDay: true,
+      timeZone: ZONE,
     };
 
     const url = new URL(buildGoogleCalendarUrl(allDayEvent));
@@ -164,6 +185,7 @@ describe("buildGoogleCalendarUrl", () => {
     const built = buildEvent({
       text: "Yarın 19:00'da Kadıköy'de buluşalım mı? Çok önemli",
       sentAt: SENT_AT,
+      timeZone: ZONE,
     });
 
     const url = buildGoogleCalendarUrl(built);
@@ -180,6 +202,7 @@ describe("buildIcsContent", () => {
     start: Date.parse("2026-12-02T19:00:00+03:00"),
     end: Date.parse("2026-12-02T20:00:00+03:00"),
     allDay: false,
+    timeZone: ZONE,
   };
 
   const options = {
@@ -233,6 +256,7 @@ describe("buildIcsContent", () => {
       start: Date.parse("2026-12-02T00:00:00+03:00"),
       end: Date.parse("2026-12-03T00:00:00+03:00"),
       allDay: true,
+      timeZone: ZONE,
     };
 
     const ics = buildIcsContent(allDayEvent, options);
@@ -269,6 +293,7 @@ describe("openInGoogleCalendar", () => {
     start: Date.parse("2026-12-02T19:00:00+03:00"),
     end: Date.parse("2026-12-02T20:00:00+03:00"),
     allDay: false,
+    timeZone: ZONE,
   };
 
   /** window.open'ı taklit eder, çağrı argümanlarını kaydeder. */
@@ -349,6 +374,7 @@ describe("buildIcsContent: RFC 5545 satır katlaması", () => {
     start: Date.parse("2026-12-02T19:00:00+03:00"),
     end: Date.parse("2026-12-02T20:00:00+03:00"),
     allDay: false,
+    timeZone: ZONE,
   };
 
   /** Fiziksel satırın RFC ölçüsü oktet (bayt), karakter değil. */
@@ -402,6 +428,7 @@ describe("buildIcsContent: RFC 5545 satır katlaması", () => {
         start: Date.parse("2026-12-02T19:00:00+03:00"),
         end: Date.parse("2026-12-02T20:00:00+03:00"),
         allDay: false,
+        timeZone: ZONE,
       },
       options
     );
@@ -427,5 +454,42 @@ describe("buildIcsContent: RFC 5545 satır katlaması", () => {
         "satır kendi başına geçerli UTF-8 olmalı"
       );
     }
+  });
+});
+
+describe("saat dilimi etkinlikle taşınıyor", () => {
+  // Dilim artık tarayıcıdan geliyor. Buradaki soru şu: buildEvent'in
+  // çözümlediği dilim, link ve .ics üretilirken AYNI dilim mi kalıyor?
+  // Kalmazsa hapın yazdığı gün ile takvime düşen gün ayrışır — hem de
+  // yalnızca yurt dışındaki kullanıcıda, yani fark edilmesi en zor yerde.
+
+  const text = "5 Aralık'ta buluşalım mı?";
+
+  test("buildEvent çözümlediği dilimi etkinliğe yazıyor", () => {
+    const event = buildEvent({ text, sentAt: SENT_AT, timeZone: "Asia/Tokyo" });
+
+    assert.equal(event.timeZone, "Asia/Tokyo");
+    assert.equal(event.allDay, true);
+  });
+
+  test("tüm gün etkinliğinin günü etkinliğin diliminden geliyor", () => {
+    // 5 Aralık 00:00 Tokyo = 4 Aralık 15:00 UTC. Gün sabit İstanbul ile
+    // yazılsaydı "20261204" çıkar ve etkinlik bir gün geriye kayardı.
+    const tokyo = buildEvent({ text, sentAt: SENT_AT, timeZone: "Asia/Tokyo" });
+    const ics = buildIcsContent(tokyo, {
+      uid: "test-uid@jev.local",
+      now: SENT_AT,
+    });
+
+    assert.ok(ics.includes("DTSTART;VALUE=DATE:20261205"), ics);
+
+    const url = new URL(buildGoogleCalendarUrl(tokyo));
+    assert.equal(url.searchParams.get("dates"), "20261205/20261206");
+  });
+
+  test("dilim verilmezse tarayıcının dilimi etkinliğe yazılıyor", () => {
+    const event = buildEvent({ text, sentAt: SENT_AT });
+
+    assert.equal(event.timeZone, Intl.DateTimeFormat().resolvedOptions().timeZone);
   });
 });

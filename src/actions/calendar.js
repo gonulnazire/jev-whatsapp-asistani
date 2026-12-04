@@ -11,7 +11,7 @@
 // tamamını URL'ye koymak onu tarayıcı geçmişine ve (kaydedilirse) Google'a
 // taşırdı (CLAUDE.md kural 4 ve veri akışı madde 8).
 
-import { resolveDateTime, formatIstanbulDate } from "../intent/datetime-tr.js";
+import { resolveDateTime, formatCivilDate } from "../intent/datetime-tr.js";
 
 const GOOGLE_CALENDAR_ENDPOINT = "https://calendar.google.com/calendar/render";
 
@@ -130,16 +130,24 @@ export function buildEventTitle(text) {
  * @property {boolean} ambiguousHour
  * @property {string} dayLabel
  * @property {string|null} timeLabel
+ * @property {string} timeZone   Çözümlemede kullanılan dilim; etkinlikle taşınıyor
  */
 
 /**
  * Mesaj metninden takvim etkinliği kurar.
  *
- * @param {{ text: string, sentAt: number }} message
+ * Saat dilimi etkinliğin İÇİNDE taşınıyor. Nedeni: tüm gün etkinliklerinde
+ * gün, etkinliği üreten dilimde yazılmak zorunda. Dilimi link/dosya üretirken
+ * yeniden algılasaydık, kullanıcı o arada dilim değiştirirse (ya da test
+ * farklı bir dilim verirse) hapın gösterdiği gün ile takvime yazılan gün
+ * ayrışabilirdi.
+ *
+ * @param {{ text: string, sentAt: number, timeZone?: string }} message
+ *   timeZone verilmezse tarayıcının dilimi kullanılıyor.
  * @returns {CalendarEvent|null} Zaman çözümlenemezse null
  */
-export function buildEvent({ text, sentAt }) {
-  const resolved = resolveDateTime(text, sentAt);
+export function buildEvent({ text, sentAt, timeZone }) {
+  const resolved = resolveDateTime(text, sentAt, { timeZone });
   if (!resolved) return null;
 
   return {
@@ -151,6 +159,7 @@ export function buildEvent({ text, sentAt }) {
     ambiguousHour: resolved.ambiguousHour,
     dayLabel: resolved.dayLabel,
     timeLabel: resolved.timeLabel,
+    timeZone: resolved.timeZone,
   };
 }
 
@@ -168,7 +177,10 @@ function formatUtcStamp(instant) {
 function formatDateRange(event) {
   if (event.allDay) {
     // Tüm gün: yalnızca tarih, bitiş hariç tutmalı (Google böyle istiyor).
-    return `${formatIstanbulDate(event.start)}/${formatIstanbulDate(event.end)}`;
+    return (
+      `${formatCivilDate(event.start, event.timeZone)}` +
+      `/${formatCivilDate(event.end, event.timeZone)}`
+    );
   }
 
   return `${formatUtcStamp(event.start)}/${formatUtcStamp(event.end)}`;
@@ -277,8 +289,8 @@ export function buildIcsContent(event, options = {}) {
 
   const dateLines = event.allDay
     ? [
-        `DTSTART;VALUE=DATE:${formatIstanbulDate(event.start)}`,
-        `DTEND;VALUE=DATE:${formatIstanbulDate(event.end)}`,
+        `DTSTART;VALUE=DATE:${formatCivilDate(event.start, event.timeZone)}`,
+        `DTEND;VALUE=DATE:${formatCivilDate(event.end, event.timeZone)}`,
       ]
     : [
         `DTSTART:${formatUtcStamp(event.start)}`,

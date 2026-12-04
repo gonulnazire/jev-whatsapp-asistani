@@ -9,7 +9,7 @@ mesaj geldiğinde, mesaj giriş kutusunun hemen üstünde tek dokunuşluk bir **
 Hap 15 saniye sonra ya da sen yazmaya başlayınca kendiliğinden kaybolur. Sohbeti bölmez,
 balonların içine hiçbir şey yazmaz, hiçbir mesajı otomatik göndermez.
 
-**Durum (4 Aralık 2026, `0.6.0`):** Kapsam **yerel mock sınıflandırıcıyla kapatıldı.**
+**Durum (4 Aralık 2026, `0.6.1`):** Kapsam **yerel mock sınıflandırıcıyla kapatıldı.**
 Niyet algılama, tarih/saat çözümleme, hap arayüzü, Google Takvim ve `.ics` yolları
 çalışıyor ve 358 testi var. Jev bağlantısının **yalnızca istek/yanıt şeması** boş:
 API belgeleri olmadığı için uydurulmadı (ayrıntı: "Jev nerede"). Hangi adımların
@@ -43,7 +43,7 @@ Ardından `https://web.whatsapp.com` sekmesini yenile (**F5**). Eklentinin yükl
 görmek için DevTools konsolunda şu satır aranabilir:
 
 ```
-[Jev] Content script yüklendi (v0.6.0)
+[Jev] Content script yüklendi (v0.6.1)
 ```
 
 > **Not:** Kodda bir değişiklik yaptıysan `chrome://extensions` sayfasında eklenti
@@ -96,7 +96,7 @@ prefilter.js ──────► GİZLİLİK KAPISI: tarih/saat/buluşma ipucu
 classifier.js ─────► { intent, confidence, entities }
      │                 mock-classifier (yerel)  ·  jev-classifier (uzak)
      ▼  confidence >= 0.7
-datetime-tr.js ────► "yarın 19:00" → somut tarih (Europe/Istanbul)
+datetime-tr.js ────► "yarın 19:00" → somut tarih (tarayıcının saat diliminde)
      │                 göreli tarihler mesajın GÖNDERİLME anına göre çözülür
      ▼
 pill-bar.js ───────► Hap, Shadow DOM içinde çizilir
@@ -252,7 +252,6 @@ Dürüst liste — bunlar farkında olunan eksikler, sürpriz değil:
   `5.12.2026`. Noktalı çift geçerli bir gün.ay oluşturuyorsa tarih sayılıyor, yani
   `"19.05'te"` 19 Mayıs olarak okunur. Saat demek isteyen `saat 19.05` yazabilir;
   hap çözümlediği günü yazdığı için yanlış yorum tıklamadan önce görünür.
-- **Saat dilimi sabit:** `Europe/Istanbul`. Yurt dışında etkinlikler saat farkı kadar kayar.
 - **Grup sohbetlerinde yön tespiti gerçek veriyle doğrulanmadı.** Gelen/giden ayrımı grup
   sohbetlerinde farklı davranabilir. (Tek kişilik sohbette doğrulandı: 4 Aralık 2026
   raporunda 20 satırın tamamında kuyruk, geometri ve teslim etiketi aynı yönü verdi.)
@@ -309,7 +308,7 @@ src/
     jev-client.js        HTTP, zaman aşımı, hata → mock'a düşme
   actions/calendar.js    Google Takvim linki + .ics
   options/               ayarlar sayfası
-tests/                   358 test · tests/fixtures/ DOM anlık görüntüleri
+tests/                   369 test · tests/fixtures/ DOM anlık görüntüleri
 CLAUDE.md                projeden önce yazılan mimari kararlar
 ```
 

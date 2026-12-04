@@ -132,9 +132,11 @@ function buildTimestamp(year, month, day, hour, minute) {
  * GİZLİLİK: Bu öznitelik gönderen adını da içeriyor ("... ] Ahmet: ").
  * Fonksiyon yalnızca bir SAYI döndürdüğü için ad çağıran tarafa geçemez.
  *
- * Saat dilimi notu: zaman damgası kullanıcının yerel saatinde yazılı, biz de
- * yerel saatle Date kuruyoruz. Kullanıcı Europe/Istanbul'da olduğu sürece
- * doğru (CLAUDE.md). Aşama 3'te saat dilimi açıkça ele alınacak.
+ * Saat dilimi notu: WhatsApp zaman damgasını kullanıcının yerel saatinde
+ * yazıyor, biz de yerel saatle Date kuruyoruz — yani ikisi aynı dilim ve
+ * sonuç her dilimde doğru. (Önceden bu satır "kullanıcı Europe/Istanbul'da
+ * olduğu sürece doğru" diyordu; çözümleyici dilimi artık tarayıcıdan aldığı
+ * için o koşul kalktı.)
  *
  * @param {string} [prePlainText]
  * @returns {number|null} epoch ms, ya da çözülemezse null

@@ -38,6 +38,8 @@ import {
   collectMessageElements,
   createProcessedTracker,
 } from "./message-reader.js";
+import { detectTimeZone } from "../intent/datetime-tr.js";
+
 import {
   buildEvent,
   buildGoogleCalendarUrl,
@@ -455,6 +457,10 @@ function installTestTrigger() {
       izlenenDugum: watcher.target?.getAttribute?.("role") ?? null,
       islenmisMesajSayisi: processed.size(),
       siniflandirici: activeClassifierName(),
+      // Etkinlikler bu dilime göre kuruluyor. Raporda durmasının nedeni
+      // "saat neden kaydı" sorusu: dilim artık tarayıcıdan geldiği için
+      // cevabı ilk bakılacak yer burası.
+      saatDilimi: detectTimeZone(),
     }),
   };
 

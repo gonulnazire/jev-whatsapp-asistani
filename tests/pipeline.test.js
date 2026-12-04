@@ -401,7 +401,7 @@ describe("boru hattı: takvime ekleme", () => {
     assert.equal(url.searchParams.get("action"), "TEMPLATE");
   });
 
-  test("açılan linkte saat 19:00 İstanbul olarak doğru yazılıdır", async () => {
+  test("açılan linkte saat 19:00 kullanıcının diliminde doğru yazılıdır", async () => {
     const opened = await clickPill({
       id: "CLICK0002",
       text: "Yarın saat 19:00'da buluşalım mı?",
@@ -409,13 +409,35 @@ describe("boru hattı: takvime ekleme", () => {
 
     const dates = new URL(opened[0]).searchParams.get("dates");
 
-    // Günün kendisi makinenin saat dilimine göre kayabilir (yukarıdaki nota
-    // bakın), ama SAAT kaymaz: 19:00 İstanbul her zaman 16:00 UTC'dir.
+    // Link UTC damgası taşıyor ve bunun karşılığı artık saat dilimine bağlı:
+    // çözümleyici tarayıcının dilimini kullanıyor, yani "16:00Z" diye sabit
+    // bir beklenti yazmak testi yalnızca İstanbul'a ayarlı makinelerde
+    // geçirirdi. Bunun yerine damgayı geri çevirip DUVAR SAATİNİ ölçüyoruz:
+    // sözleşme "19:00 UTC'de şu kadar" değil, "kullanıcının 19:00'u".
     assert.match(
       dates,
-      /^\d{8}T160000Z\/\d{8}T170000Z$/,
+      /^\d{8}T\d{6}Z\/\d{8}T\d{6}Z$/,
       `beklenmeyen tarih aralığı: ${dates}`
     );
+
+    const [startStamp, endStamp] = dates.split("/");
+
+    /** "20261202T160000Z" → epoch ms */
+    const instantOf = (stamp) =>
+      Date.parse(
+        `${stamp.slice(0, 4)}-${stamp.slice(4, 6)}-${stamp.slice(6, 8)}` +
+          `T${stamp.slice(9, 11)}:${stamp.slice(11, 13)}:${stamp.slice(13, 15)}Z`
+      );
+
+    const wallClock = new Intl.DateTimeFormat("en-GB", {
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    });
+
+    assert.equal(wallClock.format(new Date(instantOf(startStamp))), "19:00");
+    assert.equal(wallClock.format(new Date(instantOf(endStamp))), "20:00");
   });
 
   test("mesajdaki yer etkinlik başlığına ve konumuna geçer", async () => {

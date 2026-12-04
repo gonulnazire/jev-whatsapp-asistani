@@ -1,6 +1,6 @@
 # Durum — Jev WhatsApp Eklentisi
 
-> Son güncelleme: **4 Aralık 2026**. Sürüm: `0.6.0` · 358 test geçiyor.
+> Son güncelleme: **4 Aralık 2026**. Sürüm: `0.6.1` · 369 test geçiyor.
 > Devam ederken önce bu dosyayı oku, sonra `CLAUDE.md`'yi.
 >
 > **KAPSAM KAPATILDI (4 Aralık 2026).** Jev API belgeleri gelmedi ve proje
@@ -222,15 +222,14 @@ hata verdiğinde ya da zaman aşımına uğradığında yedek olarak kalıyor.
 
 ## Açık kararlar
 
-- **Saat dilimi:** `datetime-tr.js` `Europe/Istanbul` varsayıyor (CLAUDE.md kararı). Yurt dışına çıkılırsa etkinlikler saat farkı kadar kayar. Tarayıcının kendi saat dilimini kullanmak 5 satırlık değişiklik — hâlâ açık, kapanışta bilinçli olarak sabit bırakıldı.
 - **Aşama 5 (aciliyet skoru):** 4 Aralık 2026'da kapsam dışı bırakıldı. Açılırsa
   önce kapsamının konuşulması gerekiyor (WhatsApp Web'de aramalar güvenilir
   okunamıyor ve eklenti telefonun Rahatsız Etme modunu aşamaz).
 - **Konum ve ödeme eylemleri:** ertelendi, kod yazılmadı.
 
-## 4 Aralık 2026'da kapatılan üç eksik
+## 4 Aralık 2026'da kapatılan dört eksik
 
-Üçü de testle kapandı; hiçbiri tarayıcıda yeniden denenmedi (mantık testleri
+Dördü de testle kapandı; hiçbiri tarayıcıda yeniden denenmedi (mantık testleri
 jsdom ve saf fonksiyon düzeyinde).
 
 **1. Alıntılı yanıtta yanlış metin okunuyordu.** `readMessage` satırdaki ilk
@@ -253,6 +252,36 @@ okunuyordu. Artık `5 Aralık`, `5 aralik`, `5.12`, `5/12`, `5.12.2026`,
 `19.00` ve `20.30` saat kalıyor (ay 00/30 yok), `saat 5.12` ve `sabah 8.10`
 da saat kalıyor. Takvimde olmayan gün (`31.02`) hiç çözülmüyor — ayrıca o
 aralık maskeleniyor, yoksa "02'de" çıplak saat kuralına takılıp 02:00 olurdu.
+
+**4. Saat dilimi sabitti.** `Europe/Istanbul` yazılıydı; yurt dışındaki bir
+kullanıcının etkinlikleri saat farkı kadar kayıyordu. Dilim artık
+`detectTimeZone()` ile tarayıcıdan okunuyor, sabit yalnızca yedek
+(`FALLBACK_TIME_ZONE`): Intl bir şey döndürmezse ya da verilen dilim
+tanınmazsa. Üç tasarım kararı:
+
+- **Dilim parametre olarak geçiyor**, modül düzeyinde tutulmuyor. İki nedeni
+  var: testler makinenin ayarından bağımsız geçmeli ve `calendar.js` aynı
+  dilimi etkinliğe yazabilmeli.
+- **Dilim etkinliğin içinde taşınıyor** (`event.timeZone`). Tüm gün
+  etkinliğinin GÜNÜ dilime bağlı; linki üretirken dilimi yeniden algılasak
+  hapın yazdığı gün ile takvime düşen gün ayrışabilirdi.
+- **Geçersiz dilimde çökmüyor, yedeğe düşüyor.** Intl tanımadığı dilim adına
+  hata atıyor; hapın hiç çıkmaması yerine bilinen bir dilimle devam etmek
+  daha iyi.
+
+`toInstant` da düzeltildi: provizyon ofseti artık sabit `+03:00` değil, o
+tarihin kendi ofseti. Sabit kalsaydı uzak dilimlerde (ör. UTC-10) geçici an
+başka bir güne düşüp yanlış ofset okunabilirdi.
+
+Eski ad `formatIstanbulDate` → `formatCivilDate(instant, timeZone)`: artık
+İstanbul'a özel olmadığı için eski ad yanıltıcı olurdu.
+
+**Makineden bağımsızlık ölçüldü.** `detectTimeZone` geçici olarak
+`America/New_York` döndürecek şekilde değiştirilip tüm set koşuldu. Yalnızca
+"varsayılan dilim tarayıcıdan mı geliyor" diye soran dört test kırıldı (ki
+stub onları yalanladığı için doğru davranış); sabit `+03:00` varsayan
+`pipeline.test.js` testi ise bu sayede yakalandı ve duvar saati ölçecek
+şekilde yeniden yazıldı.
 
 Aynı iş sınıflandırıcıda da yapıldı, yoksa çözümleyici anlasa bile güven skoru
 eşiği geçmez ve hap hiç çıkmazdı: `mock-classifier.js` artık açık tarihleri
@@ -304,13 +333,13 @@ Bunlar CLAUDE.md'deki plandan **sapmalar**, nedenleriyle:
 ## Komutlar
 
 ```bash
-npm test          # 358 test, bağımlılık gerektirmeyen node --test
+npm test          # 369 test, bağımlılık gerektirmeyen node --test
 ```
 
 Tarayıcıda, eklenti bağlamında (`top` menüsünden eklentiyi seç):
 
 ```js
-jevTest.status()          // observer bağlı mı, hangi sınıflandırıcı
+jevTest.status()          // observer bağlı mı, hangi sınıflandırıcı, hangi saat dilimi
 jevTest.settings()        // ayar özeti (API anahtarı içermez)
 jevTest.dom()             // DOM teşhisi
 jevTest.prefilter("...")  // ön filtre geçirir mi

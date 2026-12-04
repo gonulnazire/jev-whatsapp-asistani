@@ -8,17 +8,31 @@
 // buradaki çözümleme hiç etkilenmiyor, çünkü girdisi ham metin.
 //
 // SAAT DİLİMİ — bu dosyanın en kritik noktası:
-// CLAUDE.md saat dilimini Europe/Istanbul olarak sabitliyor. Yerel Date
-// aritmetiği (new Date(y, m, d, h)) kullansaydık kod yalnızca UTC+3'teki bir
-// makinede doğru çalışırdı. Bunun yerine takvim hesabını "sivil" (yıl, ay,
-// gün) değerler üzerinde yapıyor, ana çevirirken ofseti Intl'den okuyoruz.
-// Türkiye 2016'dan beri yaz saati uygulamıyor ama geri gelirse kod uyum
-// sağlar, çünkü ofseti sabit yazmıyoruz.
+// Dilim TARAYICIDAN okunuyor (detectTimeZone), yani kullanıcının kendi dilimi.
+// Önceden Europe/Istanbul sabitti ve yurt dışına çıkan kullanıcının
+// etkinlikleri saat farkı kadar kayıyordu; sabit yalnızca yedek olarak kaldı.
+// Takvim hesabı "sivil" (yıl, ay, gün) değerler üzerinde yapılıyor, ana
+// çevirirken ofset Intl'den o AN için okunuyor. Hiçbir ofset sabit yazılmadığı
+// için yaz saati uygulayan dilimler de (ve Türkiye'de yaz saati geri gelse de)
+// doğru çalışıyor.
+//
+// Dilim fonksiyonlara parametre olarak geçiyor, modül düzeyinde tutulmuyor:
+// testler makinenin ayarından bağımsız geçmeli ve çağıran taraf (calendar.js)
+// aynı dilimi etkinliğe yazabilmeli. Tüm gün etkinliğinin GÜNÜ dilime bağlı
+// olduğu için bu ikinci nokta sessiz bir hata kaynağıydı.
 //
 // GÖRELİ TARİHLER: "yarın" okunma zamanına göre değil, mesajın GÖNDERİLME
 // zamanına göre çözülür (CLAUDE.md veri akışı madde 6).
 
-const TIME_ZONE = "Europe/Istanbul";
+/**
+ * Dilim okunamazsa kullanılan yedek.
+ *
+ * CLAUDE.md'nin ilk kararı sabit `Europe/Istanbul`du ve bu bilinen bir eksik
+ * olarak yazılıydı: yurt dışına çıkan kullanıcının etkinlikleri saat farkı
+ * kadar kayıyordu. Dilim artık tarayıcıdan okunuyor; bu sabit yalnızca Intl
+ * bir şey döndürmediğinde ya da verilen dilim tanınmadığında devreye giriyor.
+ */
+export const FALLBACK_TIME_ZONE = "Europe/Istanbul";
 
 /** Saati belirli etkinliklerin varsayılan süresi. */
 const DEFAULT_DURATION_MS = 60 * 60 * 1000;
@@ -54,28 +68,82 @@ const DAY_LABELS = [
 
 // --- Saat dilimi yardımcıları -------------------------------------------
 
-const CIVIL_FORMAT = new Intl.DateTimeFormat("en-US", {
-  timeZone: TIME_ZONE,
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  // h23: gece yarısı "24" değil "00" olarak gelsin.
-  hourCycle: "h23",
-});
+/**
+ * Tarayıcının (işletim sisteminin) saat dilimi.
+ *
+ * Content script tarayıcıda çalıştığı için bu, kullanıcının kendi dilimi.
+ * Intl bunu her zaman verir ama boş dizge ya da hata ihtimaline karşı
+ * yedeğe düşüyoruz: dilimi olmayan bir çözümleme yapamayız.
+ */
+export function detectTimeZone() {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || FALLBACK_TIME_ZONE;
+  } catch {
+    return FALLBACK_TIME_ZONE;
+  }
+}
 
-const OFFSET_FORMAT = new Intl.DateTimeFormat("en-US", {
-  timeZone: TIME_ZONE,
-  timeZoneName: "longOffset",
-});
+/**
+ * Verilen dilimi doğrular; tanınmıyorsa yedeğe düşer.
+ *
+ * Neden gerekli: Intl geçersiz bir dilim adına RangeError atıyor. Hapın hiç
+ * çıkmaması yerine bilinen bir dilimle devam etmek daha iyi — kullanıcı
+ * yanlış bir dilim ayarıyla eklentiyi tamamen kaybetmesin.
+ */
+function resolveTimeZone(zone) {
+  const candidate = zone ?? detectTimeZone();
+
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: candidate });
+    return candidate;
+  } catch {
+    return FALLBACK_TIME_ZONE;
+  }
+}
+
+/**
+ * Dilim başına Intl biçimlendiricileri — önbellekli.
+ *
+ * Intl.DateTimeFormat kurmak pahalı ve her mesajda iki kez çağrılıyordu.
+ * Önceden modül düzeyinde bir kez kuruluyordu; dilim artık değişken olduğu
+ * için önbellek o kazancı koruyor. Pratikte önbellekte tek giriş olur:
+ * kullanıcının dilimi.
+ */
+const formatterCache = new Map();
+
+function formattersFor(timeZone) {
+  const cached = formatterCache.get(timeZone);
+  if (cached) return cached;
+
+  const formatters = {
+    civil: new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      // h23: gece yarısı "24" değil "00" olarak gelsin.
+      hourCycle: "h23",
+    }),
+    offset: new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      timeZoneName: "longOffset",
+    }),
+  };
+
+  formatterCache.set(timeZone, formatters);
+  return formatters;
+}
 
 const pad2 = (value) => String(value).padStart(2, "0");
 
-/** Bir anın İstanbul'daki sivil (duvar saati) karşılığı. */
-function civilPartsOf(instant) {
+/** Bir anın verilen dilimdeki sivil (duvar saati) karşılığı. */
+function civilPartsOf(instant, timeZone) {
   const parts = {};
-  for (const { type, value } of CIVIL_FORMAT.formatToParts(new Date(instant))) {
+  const { civil } = formattersFor(timeZone);
+
+  for (const { type, value } of civil.formatToParts(new Date(instant))) {
     if (type !== "literal") parts[type] = value;
   }
 
@@ -88,9 +156,9 @@ function civilPartsOf(instant) {
   };
 }
 
-/** Verilen andaki İstanbul ofseti, "+03:00" biçiminde. */
-function offsetAt(instant) {
-  const formatted = OFFSET_FORMAT.format(new Date(instant));
+/** Verilen andaki dilim ofseti, "+03:00" biçiminde. */
+function offsetAt(instant, timeZone) {
+  const formatted = formattersFor(timeZone).offset.format(new Date(instant));
   const match = formatted.match(/GMT([+-]\d{2}:\d{2})/);
 
   if (match) return match[1];
@@ -101,20 +169,29 @@ function offsetAt(instant) {
 }
 
 /**
- * Sivil değerleri (İstanbul duvar saati) bir ana çevirir.
+ * Sivil değerleri (kullanıcının duvar saati) bir ana çevirir.
  *
- * İki aşamalı: önce bugünkü ofsetle geçici bir an kuruyoruz, sonra o anda
- * geçerli GERÇEK ofseti okuyup gerekiyorsa yeniden hesaplıyoruz. Böylece
- * yaz saati geri gelse bile doğru çalışır.
+ * İki aşamalı, çünkü ofset tam olarak çevirmek istediğimiz ana bağlı:
+ *   1. Duvar saatini UTC sayıp o günün ofsetini okuyoruz (en fazla ~14 saat
+ *      şaşar, yani aynı ya da komşu güne denk gelir — ofset için yeterli).
+ *   2. Bulduğumuz ofsetle anı kurup o anda geçerli GERÇEK ofseti okuyoruz;
+ *      farklıysa yeniden hesaplıyoruz.
+ *
+ * Böylece yaz saati uygulayan dilimler ve İstanbul'da yaz saati geri gelse
+ * bile doğru çalışıyor: hiçbir ofset sabit yazılmıyor.
  */
-function toInstant({ year, month, day }, hour = 0, minute = 0) {
+function toInstant({ year, month, day }, hour = 0, minute = 0, timeZone) {
   const iso = `${year}-${pad2(month)}-${pad2(day)}T${pad2(hour)}:${pad2(minute)}:00`;
 
-  const provisional = Date.parse(`${iso}${FALLBACK_OFFSET}`);
+  const asUtc = Date.parse(`${iso}Z`);
+  if (Number.isNaN(asUtc)) return NaN;
+
+  const guessOffset = offsetAt(asUtc, timeZone);
+  const provisional = Date.parse(`${iso}${guessOffset}`);
   if (Number.isNaN(provisional)) return NaN;
 
-  const actualOffset = offsetAt(provisional);
-  if (actualOffset === FALLBACK_OFFSET) return provisional;
+  const actualOffset = offsetAt(provisional, timeZone);
+  if (actualOffset === guessOffset) return provisional;
 
   return Date.parse(`${iso}${actualOffset}`);
 }
@@ -573,6 +650,7 @@ function resolveTime(text) {
  * @property {number} end            Bitiş anı (epoch ms)
  * @property {boolean} allDay        Saat bilinmiyor; tüm gün etkinliği
  * @property {boolean} ambiguousHour Saat tahmin edildi (sabah/akşam belirsizdi)
+ * @property {string} timeZone      Çözümlemede kullanılan saat dilimi
  * @property {string} dayLabel       "Bugün", "Yarın", "Cuma", "8 Aralık"
  * @property {string|null} timeLabel "19:00" ya da allDay ise null
  */
@@ -582,15 +660,20 @@ function resolveTime(text) {
  *
  * @param {string} text   Mesaj metni
  * @param {number} sentAt Mesajın gönderilme anı (epoch ms)
+ * @param {{ timeZone?: string }} [options]
+ *   timeZone verilmezse tarayıcının dilimi kullanılıyor. Parametre olarak
+ *   açılmasının iki nedeni var: testler makinenin ayarından bağımsız geçmeli
+ *   ve çağıran taraf (calendar.js) aynı dilimi etkinliğe yazabilmeli.
  * @returns {ResolvedDateTime|null} Çözümlenemezse null
  */
-export function resolveDateTime(text, sentAt) {
+export function resolveDateTime(text, sentAt, options = {}) {
   if (!Number.isFinite(sentAt)) return null;
 
   const normalized = normalize(text);
   if (!normalized) return null;
 
-  const sentCivil = civilPartsOf(sentAt);
+  const timeZone = resolveTimeZone(options.timeZone);
+  const sentCivil = civilPartsOf(sentAt, timeZone);
 
   // Açık tarih önce aranıyor ve bulunursa göreli ifadelerin önüne geçiyor:
   // kullanıcı günü yazdıysa niyeti o. Ayrıca tarihin kapladığı aralık saat
@@ -609,14 +692,15 @@ export function resolveDateTime(text, sentAt) {
 
   // Saat yok, tarih var → tüm gün etkinliği.
   if (!timeHint) {
-    const start = toInstant(dateHint.date, 0, 0);
-    const end = toInstant(addDays(dateHint.date, 1), 0, 0);
+    const start = toInstant(dateHint.date, 0, 0, timeZone);
+    const end = toInstant(addDays(dateHint.date, 1), 0, 0, timeZone);
 
     return {
       start,
       end,
       allDay: true,
       ambiguousHour: false,
+      timeZone,
       dayLabel: buildDayLabel(sentCivil, dateHint.date),
       timeLabel: null,
     };
@@ -632,6 +716,7 @@ export function resolveDateTime(text, sentAt) {
     sentAt,
     dateWasExplicit,
     shiftRule: dateHint?.shift ?? "tomorrowIfPast",
+    timeZone,
   });
 
   return {
@@ -639,6 +724,7 @@ export function resolveDateTime(text, sentAt) {
     end: chosen.start + DEFAULT_DURATION_MS,
     allDay: false,
     ambiguousHour: timeHint.ambiguous,
+    timeZone,
     dayLabel: buildDayLabel(sentCivil, chosen.date),
     timeLabel: `${pad2(chosen.hour)}:${pad2(timeHint.minute)}`,
   };
@@ -659,10 +745,17 @@ export function resolveDateTime(text, sentAt) {
  * Her iki durumda da ambiguousHour true kalıyor ve hap soru işareti
  * gösteriyor; yani tahmin kullanıcıdan saklanmıyor.
  */
-function chooseInstant({ baseDate, timeHint, sentAt, dateWasExplicit, shiftRule }) {
+function chooseInstant({
+  baseDate,
+  timeHint,
+  sentAt,
+  dateWasExplicit,
+  shiftRule,
+  timeZone,
+}) {
   if (timeHint.ambiguous && timeHint.hour >= 1 && timeHint.hour <= 11) {
-    const morning = toInstant(baseDate, timeHint.hour, timeHint.minute);
-    const evening = toInstant(baseDate, timeHint.hour + 12, timeHint.minute);
+    const morning = toInstant(baseDate, timeHint.hour, timeHint.minute, timeZone);
+    const evening = toInstant(baseDate, timeHint.hour + 12, timeHint.minute, timeZone);
 
     if (dateWasExplicit) {
       return { start: evening, hour: timeHint.hour + 12, date: baseDate };
@@ -680,13 +773,13 @@ function chooseInstant({ baseDate, timeHint, sentAt, dateWasExplicit, shiftRule 
     // İki yorum da geçmişte: yarının akşamına taşı.
     const tomorrow = addDays(baseDate, 1);
     return {
-      start: toInstant(tomorrow, timeHint.hour + 12, timeHint.minute),
+      start: toInstant(tomorrow, timeHint.hour + 12, timeHint.minute, timeZone),
       hour: timeHint.hour + 12,
       date: tomorrow,
     };
   }
 
-  const start = toInstant(baseDate, timeHint.hour, timeHint.minute);
+  const start = toInstant(baseDate, timeHint.hour, timeHint.minute, timeZone);
 
   if (start > sentAt) {
     return { start, hour: timeHint.hour, date: baseDate };
@@ -697,7 +790,7 @@ function chooseInstant({ baseDate, timeHint, sentAt, dateWasExplicit, shiftRule 
     // "salı 09:00" salı sabahı 10:00'da geldiyse: sonraki salı.
     const nextWeek = addDays(baseDate, 7);
     return {
-      start: toInstant(nextWeek, timeHint.hour, timeHint.minute),
+      start: toInstant(nextWeek, timeHint.hour, timeHint.minute, timeZone),
       hour: timeHint.hour,
       date: nextWeek,
     };
@@ -706,7 +799,7 @@ function chooseInstant({ baseDate, timeHint, sentAt, dateWasExplicit, shiftRule 
   if (shiftRule === "tomorrowIfPast") {
     const tomorrow = addDays(baseDate, 1);
     return {
-      start: toInstant(tomorrow, timeHint.hour, timeHint.minute),
+      start: toInstant(tomorrow, timeHint.hour, timeHint.minute, timeZone),
       hour: timeHint.hour,
       date: tomorrow,
     };
@@ -718,18 +811,20 @@ function chooseInstant({ baseDate, timeHint, sentAt, dateWasExplicit, shiftRule 
 }
 
 /**
- * Bir anı İstanbul gününe göre "YYYYMMDD" olarak yazar.
+ * Bir anı verilen dilimin gününe göre "YYYYMMDD" olarak yazar.
  *
  * Neden burada: saat dilimi bilgisi bu dosyada toplanıyor. Tüm gün
  * etkinliklerinde (Google Takvim linki ve .ics) gün, UTC'ye çevrilerek
  * yazılamaz — 00:00 İstanbul, UTC'de önceki günün 21:00'i olduğu için
- * etkinlik bir gün geriye kayardı.
+ * etkinlik bir gün geriye kayardı. Aynı sebeple gün, etkinliği üreten
+ * dilimde yazılmak zorunda: 00:30 İstanbul, Londra'da hâlâ önceki gün.
  *
  * @param {number} instant epoch ms
+ * @param {string} [timeZone] Verilmezse tarayıcının dilimi
  * @returns {string}
  */
-export function formatIstanbulDate(instant) {
-  const { year, month, day } = civilPartsOf(instant);
+export function formatCivilDate(instant, timeZone) {
+  const { year, month, day } = civilPartsOf(instant, resolveTimeZone(timeZone));
   return `${year}${pad2(month)}${pad2(day)}`;
 }
 
