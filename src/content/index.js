@@ -580,6 +580,17 @@ function installTestTrigger() {
       if (key === "g") {
         event.preventDefault();
         void copyDiagnosticsToClipboard();
+        return;
+      }
+
+      // Ctrl+Shift+S → son satırlar hangi kapıda durdu
+      //
+      // Kısayol şart: içerik betiği İZOLE DÜNYADA çalışıyor, yani konsolun
+      // bağlam seçicisi "top"tayken window.jevTest görünmüyor
+      // ("jevTest is not defined"). Kısayol bağlamdan bağımsız çalışıyor.
+      if (key === "s") {
+        event.preventDefault();
+        void api.sonlar();
       }
     },
     { capture: true }
@@ -708,6 +719,7 @@ export async function start() {
 
   console.log(
     "[Jev] Kısayollar: Ctrl+Shift+Y = hapı test et · " +
-      "Ctrl+Shift+G = teşhis raporunu panoya kopyala"
+      "Ctrl+Shift+G = teşhis raporunu panoya kopyala · " +
+      "Ctrl+Shift+S = son mesajlar hangi kapıda durdu"
   );
 }

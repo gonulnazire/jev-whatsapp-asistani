@@ -282,6 +282,34 @@ describe("teşhis: jevTest.sonlar()", () => {
     assert.match(row.kapi, /zaten işlendi/, `kapi: ${row.kapi}`);
   });
 
+  test("Ctrl+Shift+S kısayolu aracı çalıştırıyor", async () => {
+    // Kısayol bir konfor değil, zorunluluk: içerik betiği izole dünyada
+    // çalıştığı için konsolun bağlam seçicisi "top"tayken window.jevTest
+    // görünmüyor ("jevTest is not defined" — 4 Aralık 2026 sahası).
+    // Kısayol koparsa teşhis yine erişilemez hale gelir.
+    const original = console.table;
+    let calls = 0;
+    console.table = () => {
+      calls += 1;
+    };
+
+    try {
+      document.dispatchEvent(
+        new window.KeyboardEvent("keydown", {
+          key: "S",
+          ctrlKey: true,
+          shiftKey: true,
+          bubbles: true,
+        })
+      );
+      await tick();
+    } finally {
+      console.table = original;
+    }
+
+    assert.ok(calls > 0, "kısayol console.table'a hiç yazmadı");
+  });
+
   test("mesaj metnini sızdırmıyor", async () => {
     // Teşhis çıktısı konsola yazılıyor ve kullanıcı bunu bize yapıştırıyor.
     // Metnin kendisi oraya düşerse, teşhis istemek mesaj içeriği istemek

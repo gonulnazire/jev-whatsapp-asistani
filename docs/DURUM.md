@@ -1,6 +1,6 @@
 # Durum — Jev WhatsApp Eklentisi
 
-> Son güncelleme: **4 Aralık 2026**. Sürüm: `0.6.2` · 381 test geçiyor.
+> Son güncelleme: **4 Aralık 2026**. Sürüm: `0.6.3` · 382 test geçiyor.
 > Devam ederken önce bu dosyayı oku, sonra `CLAUDE.md`'yi.
 >
 > **KAPSAM KAPATILDI (4 Aralık 2026).** Jev API belgeleri gelmedi ve proje
@@ -31,7 +31,7 @@
 (göreli ifadeler + açık tarihler), hap arayüzü (Shadow DOM, yerleşim, kapanma
 kuralları), Google Takvim linki, RFC 5545 uyumlu `.ics`, ayarlar ve options
 sayfası, Jev'e giden taşıma katmanı (1 sn zaman aşımı, HTTP hata türleri,
-yanıt şekli doğrulaması, gönderilen alanların kısıtlanması). 381 test.
+yanıt şekli doğrulaması, gönderilen alanların kısıtlanması). 382 test.
 
 **Bilerek yapılmayan:**
 
@@ -47,7 +47,14 @@ yanıt şekli doğrulaması, gönderilen alanların kısıtlanması). 381 test.
 4 Aralık 2026'da ilk iki adım tarayıcıda geçti: seçiciler gerçek DOM'da tutuyor ve observer bağlanıyor (ölçümler aşağıda). Aynı gün A4 denendi: **hap çıktı ama sohbetin tepesinde**. Nedeni ölçüldü, düzeltildi ve **düzeltme aynı gün tarayıcıda doğrulandı** (aşağıdaki "Flex sırası" bölümü). Sıradaki iş hapın *davranışı*: 15 saniyelik süre, yazmaya başlayınca kapanma, ESC, Tab+Enter — bunların hiçbiri henüz denenmedi. Ardından 3. maddeden devam.
 
 Kurulum: `chrome://extensions` → Geliştirici modu → Paketlenmemiş öğe yükle → bu klasör.
-**Her kod değişikliğinden sonra: eklenti kartında ↻, sonra WhatsApp sekmesinde F5.**
+
+> **İKİ KEZ TUZAĞA DÜŞÜLDÜ — sırayı atlama:** önce eklenti kartında **↻**,
+> sonra WhatsApp sekmesinde **F5**. Yalnızca F5 yapmak içerik betiğini
+> tazelemez; eski kod çalışmaya devam eder ve düzeltilmiş bir hata
+> "düzelmemiş" görünür. 4 Aralık 2026'da tam olarak bu oldu: konsolda
+> `confidence=0.35` yazıyordu, oysa yeni kod aynı mesaja 0.80 veriyordu.
+> Sürümü konsoldaki `[Jev] Content script yüklendi (vX.Y.Z)` satırından
+> doğrula — manifest'teki sürümle aynı değilse kod eskidir.
 
 ### Saha hatası ve düzeltmesi: "gelen mesajda hap çıkmıyor" (4 Aralık 2026)
 
@@ -356,7 +363,7 @@ Bunlar CLAUDE.md'deki plandan **sapmalar**, nedenleriyle:
 ## Komutlar
 
 ```bash
-npm test          # 381 test, bağımlılık gerektirmeyen node --test
+npm test          # 382 test, bağımlılık gerektirmeyen node --test
 ```
 
 Tarayıcıda, eklenti bağlamında (`top` menüsünden eklentiyi seç):
@@ -370,6 +377,13 @@ jevTest.event("...")      // çözümlenen tarih/saat
 jevTest.url("...")        // takvim linki (sekme açmadan)
 jevTest.try("...")        // tüm boru hattı
 jevTest.sonlar(5)         // son satırlar hangi kapıda durdu (metin yazmaz)
+
+// jevTest konsolda "is not defined" diyorsa: içerik betiği İZOLE DÜNYADA
+// çalışıyor. Konsolun bağlam seçicisini "top"tan uzantının içerik betiği
+// bağlamına çevir — ya da kısayolları kullan, onlar bağlamdan bağımsız:
+//   Ctrl+Shift+Y = hapı test et
+//   Ctrl+Shift+G = DOM teşhis raporunu panoya kopyala
+//   Ctrl+Shift+S = son mesajlar hangi kapıda durdu
 ```
 
 Konsola yazmadan: `Ctrl+Shift+Y` hapı test eder, `Ctrl+Shift+G` teşhis raporunu panoya kopyalar.
