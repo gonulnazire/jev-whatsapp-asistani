@@ -92,6 +92,38 @@ export function formatPillLabel(event) {
   return "Takvime Ekle";
 }
 
+/**
+ * Hap kapsayıcısının alacağı flex sırası (`order`).
+ *
+ * NEDEN GEREKLİ — 4 Aralık 2026 tarayıcı ölçümü:
+ * Kapsayıcı footer'ın hemen önüne doğru şekilde ekleniyordu
+ * (`footerinHemenOncesindeMi: true`) ama hap sohbetin EN ÜSTÜNDE, başlığın
+ * altında çıkıyordu. Teşhis raporu nedeni gösterdi: WhatsApp'ın sohbet paneli
+ * `display: flex; flex-direction: column` ve çocuklarına AÇIK `order`
+ * değerleri veriyor (footer'ın hesaplanmış değeri 3). Flex düzeninde görsel
+ * sıra DOM sırasını değil `order`ı izliyor; order'ı 0 olan kapsayıcımız bu
+ * yüzden sütunun en başına fırlıyordu.
+ *
+ * ÇÖZÜM: footer ile AYNI order değerini almak. Eşit order'da sıralama DOM
+ * sırasına düşüyor ve kapsayıcı DOM'da footer'dan önce olduğu için tam onun
+ * üstünde kalıyor.
+ *
+ * Neden sabit bir sayı yazmıyoruz: değer canlı footer'dan okunuyor. WhatsApp
+ * order sayılarını değiştirse de hap yerinde kalır; "3" yazmak, bir sonraki
+ * arayüz değişikliğinde sessizce bozulacak bir varsayım olurdu.
+ *
+ * Değer okunamazsa null: o durumda kapsayıcının stiline hiç dokunmuyoruz.
+ * Order kullanmayan bir düzende DOM sırası zaten doğru sonucu veriyor.
+ *
+ * @param {string|null|undefined} footerOrder getComputedStyle(footer).order
+ * @returns {string|null} Uygulanacak order değeri, okunamazsa null
+ */
+export function hostOrderFor(footerOrder) {
+  const parsed = Number.parseInt(footerOrder ?? "", 10);
+
+  return Number.isInteger(parsed) ? String(parsed) : null;
+}
+
 // --- DOM kurulumu --------------------------------------------------------
 
 /**
@@ -204,6 +236,36 @@ function buildHost() {
 }
 
 /**
+ * Kapsayıcıyı footer ile aynı flex sırasına koyar.
+ *
+ * Gerekçesi hostOrderFor'da yazılı. Burada iki ayrıntı var:
+ *
+ * 1. Değer INLINE stille yazılıyor. Shadow DOM'daki `:host { all: initial }`
+ *    order'ı sıfırlıyor ve kaç olması gerektiğini CSS dosyası bilemez (sayı
+ *    çalışma anında footer'dan okunuyor). Inline stil, `:host` kurallarını
+ *    her koşulda yeniyor.
+ *
+ * 2. Her ensureHost çağrısında yeniden okunuyor, yalnızca eklerken değil:
+ *    WhatsApp pencere boyutuna göre düzenini değiştirebiliyor ve order
+ *    değeri bizim kapsayıcıyı eklememizden bağımsız değişebilir.
+ *
+ * @param {HTMLElement} host
+ * @param {Element} footer
+ */
+function matchFooterOrder(host, footer) {
+  const view = footer?.ownerDocument?.defaultView;
+  if (typeof view?.getComputedStyle !== "function") return;
+
+  try {
+    const order = hostOrderFor(view.getComputedStyle(footer).order);
+    if (order !== null) host.style.order = order;
+  } catch {
+    // getComputedStyle teoride atmıyor ama hapın hiç çıkmamasına yol açacak
+    // tek satır bu olmasın: yerleşim bozuk da olsa hap görünsün.
+  }
+}
+
+/**
  * Kapsayıcının DOM'da ve doğru yerde olmasını sağlar.
  *
  * CLAUDE.md veri akışı madde 7: WhatsApp yeniden render edip kapsayıcıyı
@@ -224,6 +286,9 @@ function ensureHost() {
     // Giriş kutusunun hemen ÜSTÜ: footer'dan önceki kardeş.
     parent.insertBefore(host, footer);
   }
+
+  // DOM sırası yetmiyor: panel flex olduğu için görsel sırayı order belirliyor.
+  matchFooterOrder(host, footer);
 
   return host;
 }

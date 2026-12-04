@@ -457,7 +457,55 @@ function describeNode(node) {
     testid: node.getAttribute?.("data-testid") ?? null,
     rol: node.getAttribute?.("role") ?? null,
     sinifSayisi: classNames.trim() ? classNames.trim().split(/\s+/).length : 0,
+    // Flex sırası. 4 Aralık 2026'da hapın neden sohbetin tepesinde
+    // çıktığını açıklayan alan tam bu oldu: panel flex, çocuklarının AÇIK
+    // order değerleri var ve görsel sıra DOM sırasını değil onu izliyor.
+    // Raporda yoktu, elle çıkarmak gerekti; bir daha gerekmesin.
+    sira: orderOf(node),
   };
+}
+
+/**
+ * Düğümün hesaplanmış `order` değeri (sayı olarak).
+ *
+ * Okunamazsa null: order kullanmayan bir düzende "0" yazmak, gerçekten 0
+ * atanmış bir düğümden ayırt edilemez olurdu.
+ */
+function orderOf(node) {
+  const view = node?.ownerDocument?.defaultView;
+  if (typeof view?.getComputedStyle !== "function") return null;
+
+  try {
+    const parsed = Number.parseInt(view.getComputedStyle(node).order, 10);
+    return Number.isInteger(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Flex kurallarına göre kardeşlerin GÖRSEL sırası.
+ *
+ * Neden hesaplanıyor: flex kapsayıcıda DOM sırası ile ekranda görünen sıra
+ * ayrışabiliyor. Rapor yalnızca DOM sırasını verdiğinde "kapsayıcı footer'ın
+ * hemen önünde" diyordu ve bu DOĞRUYDU — ama hap ekranın tepesindeydi.
+ * Sıralama kuralı: önce order, eşitlikte DOM sırası.
+ *
+ * @param {Element[]} siblings
+ * @returns {string[]} Okunabilir etiketler, görünecekleri sırada
+ */
+function visualOrderOf(siblings) {
+  return siblings
+    .map((node, index) => ({
+      index,
+      order: orderOf(node) ?? 0,
+      label:
+        node.id ||
+        node.getAttribute?.("data-testid") ||
+        node.tagName.toLowerCase(),
+    }))
+    .sort((a, b) => a.order - b.order || a.index - b.index)
+    .map((item) => item.label + " (order " + item.order + ")");
 }
 
 /** Ekran koordinatları; ondalık gürültüsü raporu okunmaz hale getiriyordu. */
@@ -512,6 +560,15 @@ function styleOf(node) {
  * birbirinden ayırıyor: ekleme noktası mı yanlış, yoksa ekleme doğru da
  * WhatsApp'ın düzeni mi beklediğimiz gibi değil.
  *
+ * CEVAP (4 Aralık 2026 raporu): ekleme noktası DOĞRUYDU
+ * (`footerinHemenOncesindeMi: true`), düzen beklediğimiz gibi değildi.
+ * Panel `display: flex; flex-direction: column` ve çocuklarının açık order
+ * değerleri var (footer=3, bizim kapsayıcı=0); flex görsel sırayı order'a
+ * göre kurduğu için kapsayıcı sütunun en başına fırlıyordu. Düzeltme
+ * `pill-bar.js` içindeki `matchFooterOrder`: kapsayıcı footer'ın order
+ * değerini devralıyor. Bu bölüm artık o düzeltmenin denetim noktası —
+ * `gorselSira` listesinde hap, footer'dan hemen önce görünmeli.
+ *
  * GİZLİLİK: hiçbir metin içeriği okunmuyor — yalnızca etiket adları,
  * öznitelikler ve ölçüler.
  *
@@ -545,6 +602,8 @@ export function describePillPlacement(root = getDefaultRoot()) {
     footerSirasi: footer ? siblings.indexOf(footer) : -1,
     kardesSayisi: siblings.length,
     kardesler: siblings.slice(0, 10).map(describeNode),
+    // Ekranda görünen sıra. DOM sırasından ayrışabildiği için ayrı alan.
+    gorselSira: visualOrderOf(siblings),
     olculer: {
       host: rectOf(host),
       footer: rectOf(footer),

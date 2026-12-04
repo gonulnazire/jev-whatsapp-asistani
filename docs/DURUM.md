@@ -1,6 +1,6 @@
 # Durum — Jev WhatsApp Eklentisi
 
-> Son güncelleme: **4 Aralık 2026**. Sürüm: `0.5.2` · 323 test geçiyor.
+> Son güncelleme: **4 Aralık 2026**. Sürüm: `0.5.4` · 329 test geçiyor.
 > Devam ederken önce bu dosyayı oku, sonra `CLAUDE.md`'yi.
 >
 > **Bu dosya mühendislik kaydıdır, tanıtım değil.** Eklentinin ne yaptığını
@@ -11,7 +11,7 @@
 | Aşama | Durum | Not |
 |---|---|---|
 | 0 — İskelet | ✅ Bitti | Tarayıcıda doğrulandı |
-| 1 — Mock sınıflandırıcı + hap | ✅ Kod bitti | Hap tarayıcıda henüz görülmedi — adım A4 bekliyor |
+| 1 — Mock sınıflandırıcı + hap | ✅ Kod bitti | Hap tarayıcıda ÇIKTI ama yanlış yerde; neden bulundu ve düzeltildi, onay bekliyor |
 | 2 — MutationObserver | ✅ Bitti | **4 Aralık 2026'da tarayıcıda doğrulandı** (aşağı bak) |
 | 3 — Takvime ekleme | ✅ Kod bitti | Google Takvim sekmesi açıldığı görüldü |
 | 4 — Gerçek Jev bağlantısı | 🟡 Kısmi | **Jev API belgeleri bekleniyor** |
@@ -20,7 +20,7 @@
 
 ## Sıradaki iş: tarayıcıda doğrulama
 
-4 Aralık 2026'da ilk iki adım tarayıcıda geçti: seçiciler gerçek DOM'da tutuyor ve observer bağlanıyor (ölçümler aşağıda). Kalan adımlar **A4'ten itibaren** hâlâ doğrulanmadı — hap ekranda henüz görülmedi.
+4 Aralık 2026'da ilk iki adım tarayıcıda geçti: seçiciler gerçek DOM'da tutuyor ve observer bağlanıyor (ölçümler aşağıda). Aynı gün A4 denendi: **hap çıktı ama sohbetin tepesinde**. Nedeni ölçüldü ve düzeltildi (aşağıdaki "Flex sırası" bölümü); düzeltmenin kendisi **tarayıcıda henüz görülmedi**. Sıradaki iş: eklentiyi yenile, `Ctrl+Shift+Y` ile hapı çıkar ve giriş kutusunun üstünde olduğunu gör.
 
 Kurulum: `chrome://extensions` → Geliştirici modu → Paketlenmemiş öğe yükle → bu klasör.
 **Her kod değişikliğinden sonra: eklenti kartında ↻, sonra WhatsApp sekmesinde F5.**
@@ -34,8 +34,12 @@ Kurulum: `chrome://extensions` → Geliştirici modu → Paketlenmemiş öğe y�
    anındaki ekrana göre yapılıyor, geri kalanı 5 dakikalık `MAX_MESSAGE_AGE_MS`
    kapısı eliyor.)
 
-2. **Hap görünüyor mu?** `Ctrl+Shift+Y` → giriş kutusunun üstünde hap belirmeli.
+2. 🟡 **Hap görünüyor mu?** `Ctrl+Shift+Y` → giriş kutusunun üstünde hap belirmeli.
    15 sn sonra kaybolur · yazmaya başlayınca kaybolur · ESC kapatır · Tab+Enter çalışır.
+   *4 Aralık 2026: hap göründü ama **sohbetin en üstünde**, başlığın altında.*
+   *Neden bulundu ve düzeltildi (bkz. "Flex sırası"); bu adım yeniden denenecek.*
+   *Yeri yanlışsa `Ctrl+Shift+G` raporundaki `hapYerlesimi.gorselSira` listesine bak:*
+   *`jev-pill-host` tam `footer`'dan önce olmalı.*
 
 3. **Kendi mesajım tetiklemiyor mu?** Bir mesaj gönder → hap çıkmamalı, konsolda `Giden mesaj atlandı`.
 
@@ -63,6 +67,43 @@ Teşhis raporu, 100 satırlık gerçek bir sohbette şunları ölçtü:
 | `[data-pre-plain-text]` | 32 | Gönderilme zamanı okunuyor |
 | `tail-in` / `tail-out` | var | Yön zincirinin 3. halkası çalışıyor |
 | `#main` | 1 | Observer hedefi yerinde |
+
+### Flex sırası — hapın tepede çıkmasının nedeni (4 Aralık 2026)
+
+`Ctrl+Shift+G` raporunun `hapYerlesimi` bölümü şunu gösterdi:
+
+| Alan | Değer | Anlamı |
+|---|---|---|
+| `footerinHemenOncesindeMi` | `true` | Ekleme noktası **doğruydu** |
+| `gizliMi` | `false` | Kapsayıcı görünürdü |
+| `stiller.ebeveyn` | `display: flex`, `column` | Panel bir flex sütunu |
+| `stiller.footer.order` | `3` | WhatsApp çocuklarına **açık order** veriyor |
+| `stiller.host.order` | `0` | Bizim kapsayıcı varsayılan değerde |
+| `olculer.host` | `ust: 64` | Hap başlığın hemen altında |
+| `olculer.footer` | `ust: 666` | Giriş kutusu 600 piksel aşağıda |
+
+Flex kapsayıcıda **görsel sıra DOM sırasını değil `order`'ı izliyor**. `order: 0`
+olan kapsayıcımız, footer'ın hemen önüne eklenmiş olmasına rağmen sütunun en
+başına fırlıyordu. `insertBefore` hiç bozulmamıştı; hatalı olan varsayım
+"DOM'da önce olan ekranda da önce çıkar"dı.
+
+**Düzeltme** (`pill-bar.js` → `matchFooterOrder`): kapsayıcı, footer'ın
+hesaplanmış `order` değerini inline stille devralıyor. Eşit `order`'da sıralama
+DOM sırasına döndüğü için hap tam footer'ın üstünde kalıyor. Sayı sabit
+yazılmadı, her `ensureHost` çağrısında canlı footer'dan okunuyor — WhatsApp
+sayıyı değiştirse de yer doğru kalır.
+
+İki şey buna bağlı olarak değişti:
+
+- Teşhis raporu artık her kardeşin `sira` (order) değerini ve hesaplanmış
+  `gorselSira` listesini veriyor. Bu tanı için order değerleri elle
+  çıkarılmak zorunda kalındı; bir daha gerekmesin.
+- `tests/pill-bar.test.js` yerleşimi test ediyor (`hostOrderFor` + jsdom'da
+  flex sıralaması). Test, düzeltme geri alınırsa kırmızıya dönüyor — denendi.
+
+**Dürüst sınır:** jsdom düzen hesaplamıyor, yani test "hap ekranda şurada
+çıkıyor" demiyor; "flex sıralamasının girdisi doğru" diyor. Gerçek yeri ancak
+tarayıcıda görülür.
 
 **Kapanan risk:** Bu dosyanın önceki sürümü, boru hattının "mesaj düğümü hem
 `data-testid` hem `data-id` taşıyor" varsayımına yaslandığını ve varsayım
