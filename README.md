@@ -19,7 +19,7 @@ gerçek tarayıcıda doğrulandığı `docs/DURUM.md` içinde madde madde yazıl
 
 **🌐 Tanıtım sayfası:** https://jev-whatsapp-asistani.vercel.app
 
-**📊 Sunum:** https://jev-whatsapp-asistani.vercel.app/sunum · **💼 İş modeli:** [`docs/IS-MODELI.md`](docs/IS-MODELI.md)
+**📊 Sunum:** https://jev-whatsapp-asistani.vercel.app/sunum ([PDF](docs/sunum.pdf)) · **💼 İş modeli:** [`docs/IS-MODELI.md`](docs/IS-MODELI.md)
 
 ## Demo
 
