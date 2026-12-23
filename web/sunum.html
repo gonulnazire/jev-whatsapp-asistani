@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jev Randevu Asistanı — Sunum</title>
+<meta name="description" content="Jev Randevu Asistanı: değer önerisi, hedef müşteri ve iş modeli sunumu.">
+<style>
+  :root {
+    --bg: #0b1220;
+    --panel: #121b2e;
+    --line: #22304d;
+    --ink: #e8eef9;
+    --soft: #9fb0cc;
+    --accent: #25d366;
+    --accent-ink: #052c13;
+    --warn: #f5b942;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: #05090f;
+    color: var(--ink);
+    font: 16px/1.5 ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden;
+  }
+  /* 1280x720 sahne, pencereye ölçeklenir */
+  .viewport { position: fixed; inset: 0; display: grid; place-items: center; }
+  .stage { width: 1280px; height: 720px; position: relative; transform-origin: center center; }
+  .slide {
+    position: absolute; inset: 0; padding: 64px 80px;
+    background: radial-gradient(1000px 520px at 50% -160px, #16243c 0%, var(--bg) 62%);
+    border: 1px solid var(--line); border-radius: 18px;
+    display: none; flex-direction: column;
+  }
+  .slide.active { display: flex; }
+  .kicker { color: var(--accent); font-weight: 650; font-size: 18px; letter-spacing: .04em; text-transform: uppercase; margin-bottom: 14px; }
+  h1 { font-size: 64px; line-height: 1.08; margin: 0 0 20px; letter-spacing: -0.02em; }
+  h2 { font-size: 44px; line-height: 1.12; margin: 0 0 28px; letter-spacing: -0.015em; }
+  h1 span, h2 span { color: var(--accent); }
+  p.lede { font-size: 26px; color: var(--soft); max-width: 980px; margin: 0; }
+  .big { font-size: 26px; }
+  .soft { color: var(--soft); }
+  ul.points { margin: 0; padding-left: 26px; font-size: 25px; }
+  ul.points li { margin-bottom: 14px; }
+  .grid { display: grid; gap: 20px; }
+  .g2 { grid-template-columns: 1fr 1fr; }
+  .g3 { grid-template-columns: repeat(3, 1fr); }
+  .g4 { grid-template-columns: repeat(4, 1fr); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 22px 24px; }
+  .card h3 { margin: 0 0 10px; font-size: 23px; }
+  .card p { margin: 0; color: var(--soft); font-size: 19px; }
+  .card.hl { border-color: var(--accent); }
+  .pill {
+    display: inline-flex; align-items: center; gap: 10px;
+    background: var(--accent); color: var(--accent-ink); font-weight: 700;
+    padding: 14px 26px; border-radius: 999px; font-size: 24px;
+  }
+  .chat { background: #0e1a14; border: 1px solid #1f3a2b; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 14px; }
+  .bubble { align-self: flex-start; background: #1f2c33; color: #e9edef; padding: 12px 16px; border-radius: 12px; font-size: 21px; max-width: 90%; }
+  .inputbox { background: #1f2c33; color: #8696a0; border-radius: 10px; padding: 12px 16px; font-size: 19px; }
+  ol.steps { margin: 0; padding-left: 28px; font-size: 21px; color: var(--soft); }
+  ol.steps li { margin-bottom: 6px; }
+  .num { font-size: 72px; font-weight: 750; color: var(--accent); line-height: 1; }
+  table { border-collapse: collapse; width: 100%; font-size: 20px; }
+  th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--soft); font-weight: 600; font-size: 17px; text-transform: uppercase; letter-spacing: .04em; }
+  td.risk { width: 40%; }
+  .note { border-left: 4px solid var(--accent); padding: 4px 0 4px 18px; color: var(--soft); font-size: 21px; }
+  .note.warn { border-color: var(--warn); }
+  .foot { margin-top: auto; display: flex; justify-content: space-between; color: var(--soft); font-size: 15px; padding-top: 18px; }
+  a { color: var(--accent); }
+  .links a { display: block; font-size: 24px; margin-bottom: 12px; }
+  /* gezinme */
+  .nav { position: fixed; bottom: 14px; right: 18px; display: flex; gap: 8px; align-items: center; color: var(--soft); font-size: 14px; z-index: 5; }
+  .nav button { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; font-size: 15px; cursor: pointer; }
+  .nav button:hover { border-color: var(--accent); }
+  /* PDF / yazdırma: her slayt bir sayfa */
+  @page { size: 1280px 720px; margin: 0; }
+  @media print {
+    body { overflow: visible; background: var(--bg); }
+    .viewport { position: static; display: block; }
+    .stage { transform: none !important; width: auto; height: auto; }
+    .slide { display: flex !important; position: relative; width: 1280px; height: 720px; border-radius: 0; border: 0; page-break-after: always; break-after: page; }
+    .nav { display: none; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body>
+<div class="viewport"><div class="stage" id="stage">
+
+  <!-- 1. Başlık -->
+  <section class="slide">
+    <div class="kicker"><span lang="en">Experience</span> dersi · Dönem projesi</div>
+    <h1>Jev <span>Randevu Asistanı</span></h1>
+    <p class="lede">WhatsApp'tan randevu alan küçük işletmeler için, gelen randevu mesajını
+      sohbetten çıkmadan ve mesajı hiçbir yere göndermeden tek dokunuşla takvime ekleyen
+      Chrome eklentisi.</p>
+    <div style="margin-top:44px"><span class="pill">📅 Takvime Ekle (Yarın 17:30)</span></div>
+    <div class="foot"><span>Gönül · Aralık 2026</span><span>jev-whatsapp-asistani.vercel.app</span></div>
+  </section>
+
+  <!-- 2. Sorun -->
+  <section class="slide">
+    <div class="kicker">Sorun</div>
+    <h2>Randevu WhatsApp'tan geliyor, <span>takvime ulaşmıyor</span></h2>
+    <div class="grid g2" style="align-items:start">
+      <ul class="points">
+        <li>Kuaför, klinik, diyetisyen, özel ders veren: randevuların büyük kısmı WhatsApp'tan.</li>
+        <li>Mesajı takvime geçirmek sohbetten çıkıp <b>7-8 adım</b> istiyor.</li>
+        <li>Yoğun günde bu adımlar ya konuşmayı yavaşlatıyor ya da hiç yapılmıyor.</li>
+        <li>Yazılmayan randevu: unutulan müşteri, çakışan saat, <b>kayıp gelir</b>.</li>
+      </ul>
+      <div class="card">
+        <h3>Sorunun adı: bağlam kaybı</h3>
+        <p>Sorun karar vermek değil; bilgiyi sohbetten başka bir uygulamaya taşımak.
+          Her taşıma, konuşmanın akışını kesiyor ya da bilgiyi yolda kaybediyor.</p>
+      </div>
+    </div>
+    <div class="foot"><span>Jev Randevu Asistanı</span><span>2</span></div>
+  </section>
+
+  <!-- 3. Önce / sonra -->
+  <section class="slide">
+    <div class="kicker">Deneyim katkısı</div>
+    <h2>Eklenti yokken / <span>varken</span></h2>
+    <div class="grid g2">
+      <div class="card">
+        <h3>Yokken: 7-8 adım, sohbetten çıkarak</h3>
+        <ol class="steps">
+          <li>Mesajı oku, tarihi kafanda çöz</li>
+          <li>WhatsApp'tan çık, takvimi aç</li>
+          <li>Yeni etkinlik oluştur</li>
+          <li>Başlık yaz</li>
+          <li>Tarihi gir</li>
+          <li>Saati gir</li>
+          <li>Kaydet</li>
+          <li>Sohbete geri dön</li>
+        </ol>
+      </div>
+      <div class="card hl" style="display:flex;flex-direction:column;justify-content:center;gap:18px">
+        <h3>Varken: 1 dokunuş, sohbetin içinde</h3>
+        <div class="chat">
+          <div class="bubble">Yarın 17.30'a yeriniz var mı?</div>
+          <div><span class="pill" style="font-size:19px;padding:10px 18px">📅 Takvime Ekle (Yarın 17:30)</span></div>
+          <div class="inputbox">Bir mesaj yazın</div>
+        </div>
+        <p class="soft" style="margin:0;font-size:18px">Hap 15 saniyede ya da yazmaya başlayınca kaybolur. Balonlara bir şey yazılmaz, mesaj gönderilmez.</p>
+      </div>
+    </div>
+    <div class="foot"><span>Jev Randevu Asistanı</span><span>3</span></div>
+  </section>
+
+  <!-- 4. Nasıl çalışır / güven -->
+  <section class="slide">
+    <div class="kicker">Güven</div>
+    <h2>Mesajını <span>okumayan, saklamayan</span> asistan</h2>
+    <div class="grid g4">
+      <div class="card"><h3>Gizlilik kapısı</h3><p>Tarih, saat ya da buluşma ipucu taşımayan mesaj cihazdan hiç çıkmaz.</p></div>
+      <div class="card"><h3>Metin saklanmaz</h3><p>Mesaj içeriği hiçbir yere yazılmaz; yalnızca kimlikler, yalnızca bellekte.</p></div>
+      <div class="card"><h3>Emin değilse susar</h3><p>Güven skoru 0.7'nin altındaysa hap çıkmaz. "tamam görüşürüz" hap üretmez.</p></div>
+      <div class="card"><h3>Tahmini gizlemez</h3><p>Saat belirsizse hap "(saat?)" der; kullanıcı neyin tahmin olduğunu görür.</p></div>
+    </div>
+    <p class="note" style="margin-top:34px">En az izin: yalnızca <code>storage</code> ve <code>web.whatsapp.com</code>.
+      Tasarımın kuralı: yanlış hap, hiç hap olmamasından daha kötü.</p>
+    <div class="foot"><span>Jev Randevu Asistanı</span><span>4</span></div>
+  </section>
+
+  <!-- 5. Hedef müşteri -->
+  <section class="slide">
+    <div class="kicker">Hedef müşteri</div>
+    <h2>Randevuyla çalışan <span>küçük işletmeler</span></h2>
+    <div class="grid g4">
+      <div class="card"><h3>Kuaför ve güzellik</h3><p>Günde çok sayıda kısa randevu, çoğu WhatsApp'tan.</p></div>
+      <div class="card"><h3>Klinik ve diyetisyen</h3><p>Kaçan randevunun maliyeti yüksek, gizlilik hassas.</p></div>
+      <div class="card"><h3>Veteriner, oto servis</h3><p>Saat bazlı iş planı, telefon yerine yazışma.</p></div>
+      <div class="card"><h3>Özel ders, eğitmen</h3><p>Tek kişi hem işi yapıyor hem randevuyu yönetiyor.</p></div>
+    </div>
+    <p class="note" style="margin-top:34px">Ortak noktaları: resepsiyonda bilgisayar açık, WhatsApp Web zaten kullanılıyor,
+      ve her randevu doğrudan gelir demek. <b>Bireyler</b> ücretsiz sürümle kullanıcı kazanma kanalı olur.</p>
+    <div class="foot"><span>Jev Randevu Asistanı</span><span>5</span></div>
+  </section>
+
+  <!-- 6. İş modeli -->
+  <section class="slide">
+    <div class="kicker">İş modeli</div>
+    <h2>Birey ücretsiz kullanır, <span>işletme öder</span></h2>
+    <div class="grid g3">
+      <div class="card"><h3>Ücretsiz</h3><p><b>Bireyler.</b> Takvime Ekle hapı, Google Takvim ve .ics. Bugünkü sürüm.</p></div>
+      <div class="card hl"><h3>Esnaf · aylık abonelik</h3><p><b>Tek şubeli işletme.</b> Çakışma uyarısı, hizmet türünü başlığa yazma, işletme takvimi, varsayılan randevu süresi.</p></div>
+      <div class="card"><h3>Ekip · kullanıcı başına</h3><p><b>Çok çalışanlı işletme.</b> Çalışan bazlı takvimler, ortak randevu görünümü.</p></div>
+    </div>
+    <div class="grid g2" style="margin-top:26px">
+      <p class="note">Neden işletme öder? Birey için kaçan buluşma küçük bir aksilik; işletme için kaçan randevu doğrudan para kaybı.</p>
+      <p class="note warn">Fiyat ilkesi: aylık ücret, ayda kaçan <b>tek bir randevunun</b> bedelinden düşük olmalı. Kesin fiyat 5 işletme görüşmesiyle belirlenecek.</p>
+    </div>
+    <div class="foot"><span>Jev Randevu Asistanı</span><span>6</span></div>
+  </section>
+
+  <!-- 7. Maliyet ve neden reklam değil -->
+  <section class="slide">
+    <div class="kicker">Maliyet ve seçilmeyen modeller</div>
+    <h2>Ucuz çalışır, <span>güveni satmaz</span></h2>
+    <div class="grid g2">
+      <div class="card">
+        <h3>Maliyetler</h3>
+        <ul class="points" style="font-size:20px;margin-top:8px">
+          <li>Çözümleme cihazda: mesaj başına sunucu maliyeti yok.</li>
+          <li>Tanıtım sayfası statik (Vercel).</li>
+          <li>Jev bağlanınca çağrı başı maliyet; ön filtre yalnızca ipucu taşıyan mesajları gönderir.</li>
+          <li>Ticari sürüm: Web Store kaydı, gizlilik politikası, destek.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Neden reklam ya da veri satışı değil?</h3>
+        <p style="font-size:20px">Ürünün en güçlü yanı "mesajını okumayan asistan" olması.
+          Reklam ya da veri modeli bu güveni bir anda çürütür. Gelir yalnızca abonelikten.</p>
+      </div>
+    </div>
+    <div class="foot"><span>Jev Randevu Asistanı</span><span>7</span></div>
+  </section>
+
+  <!-- 8. Riskler -->
+  <section class="slide">
+    <div class="kicker">Riskler</div>
+    <h2>Zayıf yanlar ve <span>cevapları</span></h2>
+    <table>
+      <tr><th>Risk</th><th>Cevap</th></tr>
+      <tr><td class="risk">Meta, WhatsApp Business'a benzer özellik ekleyebilir</td><td>Türkçe günlük dile özel çözümleme ("gidiyo muyuz", "akşam 7", "haftaya salı") ve mesajın cihazdan çıkmaması. Niş ve hızlı kalmak.</td></tr>
+      <tr><td class="risk">WhatsApp Web arayüzü değişir</td><td>Tüm seçiciler tek dosyada; Ctrl+Shift+G teşhis raporu bozulanı gösteriyor.</td></tr>
+      <tr><td class="risk">Bazı işletmeler yalnızca telefon kullanıyor</td><td>İlk hedef: resepsiyonda bilgisayarı olan işletmeler. Telefon sonraki aşama.</td></tr>
+      <tr><td class="risk">Online randevu sistemleri</td><td>Onlar müşteriyi kendi sistemine çeker; bu eklenti müşterinin zaten yazdığı yerde çalışır.</td></tr>
+    </table>
+    <div class="foot"><span>Jev Randevu Asistanı</span><span>8</span></div>
+  </section>
+
+  <!-- 9. Bugün ne çalışıyor -->
+  <section class="slide">
+    <div class="kicker">Durum ve doğrulama</div>
+    <h2>Bugün çalışan ve <span>henüz olmayan</span></h2>
+    <div class="grid g3" style="align-items:stretch">
+      <div class="card"><div class="num">387</div><p style="margin-top:10px">otomatik test geçiyor: ön filtre, Türkçe tarih/saat, mesaj okuyucu, takvim, .ics.</p></div>
+      <div class="card"><div class="num">0.6.5</div><p style="margin-top:10px">sürüm. Gerçek WhatsApp DOM'unda ölçüldü: gelen/giden ayrımı, hapın yeri.</p></div>
+      <div class="card"><div class="num" style="color:var(--warn)">Jev</div><p style="margin-top:10px">henüz bağlı değil: API şeması belgelenmediği için uydurulmadı. Karar şu an yerel sınıflandırıcıda.</p></div>
+    </div>
+    <p class="note" style="margin-top:30px">Jev'e geçiş için yalnızca iki fonksiyon doldurulacak; arayüz değişmeyecek (adaptör deseni).
+      Sıradaki doğrulama: etiketli Türkçe mesaj setiyle isabet ölçümü.</p>
+    <div class="foot"><span>Jev Randevu Asistanı</span><span>9</span></div>
+  </section>
+
+  <!-- 10. Yol haritası -->
+  <section class="slide">
+    <div class="kicker">Yol haritası</div>
+    <h2>Fikri <span>büyütmek</span> için sıradaki adımlar</h2>
+    <div class="grid g4">
+      <div class="card"><h3>1 · Doğrula</h3><p>5 işletmeyle görüşme: kaç randevu kaçıyor, ne öderler? Fiyat buradan çıkacak.</p></div>
+      <div class="card"><h3>2 · Ölç</h3><p>Etiketli mesaj setiyle precision ve recall; sunumda sayıyla tutarlılık.</p></div>
+      <div class="card"><h3>3 · Esnaf paketi</h3><p>Çakışma uyarısı, hizmet türü, varsayılan süre.</p></div>
+      <div class="card"><h3>4 · Yayın</h3><p>Jev bağlantısı, gizlilik politikası, Chrome Web Store, ilk ücretli işletmeler.</p></div>
+    </div>
+    <div class="foot"><span>Jev Randevu Asistanı</span><span>10</span></div>
+  </section>
+
+  <!-- 11. Kapanış -->
+  <section class="slide">
+    <div class="kicker">Teşekkürler</div>
+    <h2>Sohbeti bırakmadan, <span>mesajı kimseye vermeden</span> tek dokunuş.</h2>
+    <div class="links" style="margin-top:20px">
+      <a href="https://jev-whatsapp-asistani.vercel.app">Tanıtım sayfası · jev-whatsapp-asistani.vercel.app</a>
+      <a href="https://youtu.be/weCxcvDjsww">Demo videosu · youtu.be/weCxcvDjsww</a>
+      <a href="https://github.com/gonulnazire/jev-whatsapp-asistani">Kaynak kod · github.com/gonulnazire/jev-whatsapp-asistani</a>
+      <a href="https://github.com/gonulnazire/jev-whatsapp-asistani/blob/main/docs/IS-MODELI.md">İş modeli belgesi · docs/IS-MODELI.md</a>
+    </div>
+    <div class="foot"><span>Gönül · Experience dersi</span><span>Sorular?</span></div>
+  </section>
+
+</div></div>
+
+<div class="nav">
+  <button id="prev" aria-label="Önceki slayt">←</button>
+  <span id="counter"></span>
+  <button id="next" aria-label="Sonraki slayt">→</button>
+</div>
+
+<script>
+  // Basit slayt gezgini: ok tuşları, boşluk, tıklama; #3 gibi adresle doğrudan slayt.
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  const stage = document.getElementById('stage');
+  const counter = document.getElementById('counter');
+  let current = 0;
+
+  function fit() {
+    const scale = Math.min(window.innerWidth / 1280, window.innerHeight / 720) * 0.96;
+    stage.style.transform = 'scale(' + scale + ')';
+  }
+
+  function show(index) {
+    current = Math.max(0, Math.min(slides.length - 1, index));
+    slides.forEach((s, i) => s.classList.toggle('active', i === current));
+    counter.textContent = (current + 1) + ' / ' + slides.length;
+    history.replaceState(null, '', '#' + (current + 1));
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); show(current + 1); }
+    if (['ArrowLeft', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); show(current - 1); }
+    if (e.key === 'Home') show(0);
+    if (e.key === 'End') show(slides.length - 1);
+  });
+  document.getElementById('prev').addEventListener('click', () => show(current - 1));
+  document.getElementById('next').addEventListener('click', () => show(current + 1));
+  window.addEventListener('resize', fit);
+
+  fit();
+  show((parseInt(location.hash.slice(1), 10) || 1) - 1);
+</script>
+</body>
+</html>
